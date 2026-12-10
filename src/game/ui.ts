@@ -108,7 +108,7 @@ export function button(
     cont.add(sub);
   }
   cont.setSize(w, h);
-  cont.setInteractive(new Phaser.Geom.Rectangle(-w / 2, -h / 2, w, h), Phaser.Geom.Rectangle.Contains);
+  cont.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
   let down = false;
   cont.on('pointerdown', () => {
     if (!enabled) return;

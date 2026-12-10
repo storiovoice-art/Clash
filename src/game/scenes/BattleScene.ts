@@ -271,7 +271,7 @@ export class BattleScene extends BaseScene {
       const x = 100 + i * (cw + 5) + cw / 2;
       const v = createCardView(this, x, cy, cw, ch, this.match.card(p.deck.hand[i]));
       v.setDepth(DEPTH_UI + 2);
-      v.setInteractive(new Phaser.Geom.Rectangle(-cw / 2, -ch / 2, cw, ch), Phaser.Geom.Rectangle.Contains);
+      v.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, ch), Phaser.Geom.Rectangle.Contains);
       v.on('pointerdown', (ptr: Phaser.Input.Pointer) => this.onCardDown(i, ptr));
       this.handViews.push(v);
     }
@@ -755,7 +755,7 @@ export class BattleScene extends BaseScene {
       const sec = Math.ceil(w.nextWaveIn);
       if (sec !== this.lastSecond) {
         this.lastSecond = sec;
-        this.timerText.setText(`Welle ${w.wave}`);
+        this.timerText.setText(w.wave === 0 ? 'Vorbereitung' : `Welle ${w.wave}`);
         this.subText.setText(w.wave === 0 ? `Erste Welle in ${sec} s` : `Überstanden: ${w.cleared} · Rekord: ${loadSave().stats.survivalBest}`);
         this.crownTexts[0].setText(formatTime(m.time));
       }

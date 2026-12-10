@@ -63,7 +63,7 @@ export class DeckScene extends BaseScene {
       const x = 34 + (i % cols) * (gw + 8) + gw / 2;
       const y = 516 + Math.floor(i / cols) * (gh + 10) + gh / 2;
       const v = createCardView(this, x, y, gw, gh, card);
-      v.setInteractive(new Phaser.Geom.Rectangle(-gw / 2, -gh / 2, gw, gh), Phaser.Geom.Rectangle.Contains);
+      v.setInteractive(new Phaser.Geom.Rectangle(0, 0, gw, gh), Phaser.Geom.Rectangle.Contains);
       v.on('pointerup', () => this.select(card.id));
       this.collViews.push(v);
     });
@@ -97,7 +97,7 @@ export class DeckScene extends BaseScene {
       const x = 42 + (i % 4) * (cw + 12) + cw / 2;
       const y = 120 + Math.floor(i / 4) * (ch + 10) + ch / 2;
       const v = createCardView(this, x, y, cw, ch, cfg.cardById[id]);
-      v.setInteractive(new Phaser.Geom.Rectangle(-cw / 2, -ch / 2, cw, ch), Phaser.Geom.Rectangle.Contains);
+      v.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, ch), Phaser.Geom.Rectangle.Contains);
       v.on('pointerup', () => this.select(id));
       v.setHighlight(id === this.selected);
       this.deckViews.push(v);

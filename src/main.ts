@@ -53,3 +53,6 @@ document.addEventListener('visibilitychange', () => {
     if (battle && game.scene.isActive('Battle')) battle.pauseFromSystem();
   }
 });
+
+// Für automatische Browser-Tests
+(window as unknown as { __game: Phaser.Game }).__game = game;
