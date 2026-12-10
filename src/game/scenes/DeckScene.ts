@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { getConfig } from '../../logic/config';
 import type { CardDef } from '../../logic/types';
 import { M } from '../art';
-import { cardStatRows, cardTypeName } from '../cardInfo';
+import { createFilterBar, type FilterState } from '../cardFilterBar';
+import { cardStatRows, cardTypeName, filterCards } from '../cardInfo';
 import { createCardView, type CardView } from '../cardView';
-import { flash, menuButton, menuPanel, MenuBase, mtxt, type MenuButton } from '../menuUi';
+import { flash, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, type MenuButton } from '../menuUi';
 import { loadSave, saveDeck } from '../storage';
-import { W } from '../ui';
+import { RENDER_SCALE, W } from '../ui';
 import { playSound } from '../sound';
 
 export class DeckScene extends MenuBase {
@@ -21,6 +22,15 @@ export class DeckScene extends MenuBase {
   private toggleBtn!: MenuButton;
   private info!: Phaser.GameObjects.Text;
   private dirty = false;
+  private area!: ScrollArea;
+  private filter: FilterState = { filter: 'all', byCost: false };
+
+  /** Sammlung: Scrollbereich und Raster */
+  private static readonly GRID_Y = 528;
+  private static readonly GRID_H = 360;
+  private static readonly COLS = 6;
+  private static readonly GW = 104;
+  private static readonly GH = 120;
 
   constructor() {
     super('Deck');
@@ -52,26 +62,30 @@ export class DeckScene extends MenuBase {
       this.emptySlots.strokeRoundedRect(x - cw / 2, y - ch / 2, cw, ch, 12);
     }
 
-    // Sammlung
-    mtxt(this, W / 2, 490, 'Sammlung – tippe eine Karte an', 20, M.textDim);
-    const cards = cfg.cards;
-    const cols = 5;
-    const gw = 124;
-    const gh = 138;
-    cards.forEach((card, i) => {
-      const x = 34 + (i % cols) * (gw + 8) + gw / 2;
-      const y = 516 + Math.floor(i / cols) * (gh + 10) + gh / 2;
-      const v = createCardView(this, x, y, gw, gh, card);
-      v.setInteractive(new Phaser.Geom.Rectangle(0, 0, gw, gh), Phaser.Geom.Rectangle.Contains);
-      v.on('pointerup', () => this.select(card.id));
+    // Sammlung: alle Karten in einem Scrollbereich, mit Filter und Sortierung
+    const { GRID_Y, GRID_H, GW, GH } = DeckScene;
+    menuPanel(this, 14, GRID_Y - 4, W - 28, GRID_H + 8, false, 0.6);
+    this.area = new ScrollArea(this, 0, GRID_Y, W, GRID_H);
+    for (const card of cfg.cards) {
+      const v = createCardView(this, 0, 0, GW, GH, card);
+      v.setInteractive(new Phaser.Geom.Rectangle(0, 0, GW, GH), Phaser.Geom.Rectangle.Contains);
+      v.on('pointerup', (p: Phaser.Input.Pointer) => {
+        // nicht beim Wischen und nicht außerhalb des sichtbaren Bereichs
+        if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) > 14 * RENDER_SCALE) return;
+        if (!this.area.contains(this.cameras.main.getWorldPoint(p.x, p.y).y)) return;
+        this.select(card.id);
+      });
+      this.area.add(v);
       this.collViews.push(v);
-    });
+    }
+    this.layoutGrid();
+    createFilterBar(this, 496, this.filter, () => this.layoutGrid());
 
     // Details
-    const dy = 516 + Math.ceil(cards.length / cols) * (gh + 10) + 6;
-    menuPanel(this, 24, dy, W - 48, 1140 - dy, false, 0.88);
+    const dy = GRID_Y + GRID_H + 10;
+    menuPanel(this, 24, dy, W - 48, 1150 - dy, false, 0.88);
     this.details = this.add.container(0, dy);
-    this.info = mtxt(this, W / 2, dy + (1140 - dy) / 2, 'Wähle eine Karte, um ihre Werte zu sehen.', 21, M.textDim, { bold: false });
+    this.info = mtxt(this, W / 2, dy + (1150 - dy) / 2, 'Wähle eine Karte, um ihre Werte zu sehen.', 21, M.textDim, { bold: false });
 
     this.toggleBtn = menuButton(this, W - 150, dy + 44, 230, 62, '', () => this.toggleSelected(), { size: 21 });
     this.toggleBtn.setVisible(false);
@@ -83,6 +97,22 @@ export class DeckScene extends MenuBase {
     }, { size: 26 });
     this.saveBtn = menuButton(this, W - 190, 1206, 300, 78, 'Speichern', () => this.save(), { style: 'primary', size: 28 });
     this.refresh();
+  }
+
+  /** Raster der Sammlung nach Filter und Sortierung anordnen. */
+  private layoutGrid(): void {
+    const { COLS, GW, GH } = DeckScene;
+    const shown = filterCards(getConfig().cards, this.filter.filter, this.filter.byCost);
+    const pos = new Map(shown.map((c, i) => [c.id, i]));
+    const x0 = (W - (COLS * GW + (COLS - 1) * 8)) / 2;
+    for (const v of this.collViews) {
+      const i = pos.get(v.cardId);
+      v.setVisible(i !== undefined);
+      if (i === undefined) continue;
+      v.setPosition(x0 + (i % COLS) * (GW + 8) + GW / 2, 8 + Math.floor(i / COLS) * (GH + 10) + GH / 2);
+    }
+    this.area.setContentHeight(8 + Math.ceil(shown.length / COLS) * (GH + 10) + 4);
+    this.area.scrollToTop();
   }
 
   private refresh(): void {
@@ -147,17 +177,19 @@ export class DeckScene extends MenuBase {
     this.info.setVisible(false);
     this.details.removeAll(true);
     const add = (o: Phaser.GameObjects.GameObject) => this.details.add(o);
-    add(mtxt(this, 48, 34, card.name, 30, M.goldLight, { origin: [0, 0.5] }));
-    add(mtxt(this, 48, 70, `${cardTypeName(card)} · ${card.cost} Mana`, 19, M.violetLight, { origin: [0, 0.5] }));
-    add(mtxt(this, 48, 100, card.description, 18, M.text, { origin: [0, 0], wrap: W - 110, align: 'left', bold: false }));
+    add(mtxt(this, 48, 30, card.name, 28, M.goldLight, { origin: [0, 0.5] }));
+    add(mtxt(this, 48, 62, `${cardTypeName(card)} · ${card.cost} Mana`, 18, M.violetLight, { origin: [0, 0.5] }));
+    const desc = mtxt(this, 48, 82, card.description, 16, M.text, { origin: [0, 0], wrap: W - 110, align: 'left', bold: false });
+    add(desc);
     const rows = cardStatRows(card);
+    const sy = Math.max(150, 82 + desc.height + 18);
     rows.forEach(([k, v], i) => {
       const col = i % 2;
       const r = Math.floor(i / 2);
       const x = 48 + col * 320;
-      const y = 172 + r * 34;
-      add(mtxt(this, x, y, k, 18, M.textDim, { origin: [0, 0.5], bold: false }));
-      add(mtxt(this, x + 290, y, v, 19, M.text, { origin: [1, 0.5] }));
+      const y = sy + r * 26;
+      add(mtxt(this, x, y, k, 16, M.textDim, { origin: [0, 0.5], bold: false }));
+      add(mtxt(this, x + 290, y, v, 17, M.text, { origin: [1, 0.5] }));
     });
   }
 

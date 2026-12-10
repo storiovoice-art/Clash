@@ -28,7 +28,14 @@ export function createCardView(scene: Phaser.Scene, x: number, y: number, w: num
   const name = txt(scene, 0, h / 2 - 15, card.name, Math.max(12, Math.min(18, Math.round(w * 0.12))), C.text, { stroke: true });
   name.setVisible(showName);
   if (name.width > w - 8) name.setScale((w - 8) / name.width);
-  cont.add([bg, icon, badge, cost, name]);
+  // Zauber und Gebäude: kleines Symbol oben rechts
+  const kind = scene.add.image(w / 2 - 14, -h / 2 + 14, 'badge_spell').setDisplaySize(Math.max(24, w * 0.2), Math.max(24, w * 0.2));
+  const setKind = (c: CardDef) => {
+    kind.setVisible(c.type !== 'troop');
+    if (c.type !== 'troop') kind.setTexture(c.type === 'spell' ? 'badge_spell' : 'badge_building');
+  };
+  setKind(card);
+  cont.add([bg, icon, badge, cost, name, kind]);
   let highlight = false;
   let color = hexToInt(card.color);
   let affordable = true;
@@ -62,6 +69,7 @@ export function createCardView(scene: Phaser.Scene, x: number, y: number, w: num
     icon.setTexture(`icon_${c.icon}`);
     icon.setDisplaySize(iconSize, iconSize);
     cost.setText(String(c.cost));
+    setKind(c);
     name.setScale(1);
     name.setText(c.name);
     if (name.width > w - 8) name.setScale((w - 8) / name.width);
@@ -74,6 +82,7 @@ export function createCardView(scene: Phaser.Scene, x: number, y: number, w: num
     if (on) icon.clearTint();
     else icon.setTint(0x888888);
     badge.setAlpha(on ? 1 : 0.5);
+    kind.setAlpha(on ? 1 : 0.5);
     draw();
   };
   cont.setIconVisible = (on: boolean) => {

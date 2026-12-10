@@ -4,7 +4,8 @@ import Phaser from 'phaser';
 import { getConfig } from '../../logic/config';
 import type { CardDef } from '../../logic/types';
 import { M } from '../art';
-import { cardStatRows, cardTypeName } from '../cardInfo';
+import { createFilterBar, type FilterState } from '../cardFilterBar';
+import { cardStatRows, cardTypeName, filterCards } from '../cardInfo';
 import { createCardView, type CardView } from '../cardView';
 import { FigurePlayer, type PreviewMode } from '../figurePreview';
 import { FIGURES } from '../figures';
@@ -17,11 +18,15 @@ import { H, RENDER_SCALE, W } from '../ui';
 /** Figurengröße (px für 100 Figuren-Einheiten) auf der Karte und in der Detailansicht. */
 const CARD_FIG = 78;
 const DETAIL_FIG = 150;
+/** Oberkante des Scrollbereichs (darüber: Überschrift und Filterleiste). */
+const TOP = 186;
 
 interface Row {
   card: CardDef;
   y0: number;
   y1: number;
+  h: number;
+  cont: Phaser.GameObjects.Container;
   view: CardView;
 }
 
@@ -48,6 +53,7 @@ export class CollectionScene extends MenuBase {
   private bakeQueue: Row[] = [];
   private detail: Detail | null = null;
   private low = false;
+  private filter: FilterState = { filter: 'all', byCost: false };
 
   constructor() {
     super('Collection');
@@ -61,12 +67,12 @@ export class CollectionScene extends MenuBase {
     this.listPlayers = [];
     this.bakeQueue = [];
     this.detail = null;
-    const area = new ScrollArea(this, 0, 124, W, H - 124);
+    const area = new ScrollArea(this, 0, TOP, W, H - TOP);
     this.area = area;
-    let y = 6;
     const x0 = 30;
     const w = W - 60;
     for (const card of cfg.cards) {
+      const y = 0;
       const items: Phaser.GameObjects.GameObject[] = [];
       const name = mtxt(this, x0 + 170, y + 30, card.name, 28, M.goldLight, { origin: [0, 0.5] });
       const typ = mtxt(this, x0 + 170, y + 64, `${cardTypeName(card)} · ${card.cost} Mana`, 18, M.violetLight, { origin: [0, 0.5] });
@@ -87,20 +93,23 @@ export class CollectionScene extends MenuBase {
       const h = sy - y + 2;
       const bg = menuPanel(this, x0, y, w, h, false, 0.86);
       items.push(bg, view, name, typ, desc, ...statObjs);
-      area.add(items);
-      const row = { card, y0: y, y1: y + h, view };
+      const cont = this.add.container(0, 0, items);
+      area.add(cont);
+      const row = { card, y0: 0, y1: h, h, cont, view };
       this.rows.push(row);
       if (card.unit && FIGURES[card.unit]) this.bakeQueue.push(row);
-      y += h + 16;
     }
-    area.setContentHeight(y + 20);
+    this.layout();
 
-    // Überschrift liegt über dem Scrollbereich
+    // Überschrift und Filterleiste liegen über dem Scrollbereich
     const top = this.add.graphics();
-    top.fillGradientStyle(0x050817, 0x050817, 0x050817, 0x050817, 0.92, 0.92, 0, 0);
-    top.fillRect(0, 0, W, 124);
+    top.fillStyle(0x050817, 0.94);
+    top.fillRect(0, 0, W, TOP - 8);
+    top.fillGradientStyle(0x050817, 0x050817, 0x050817, 0x050817, 0.94, 0.94, 0, 0);
+    top.fillRect(0, TOP - 8, W, 14);
     this.header('Kartensammlung');
-    mtxt(this, W / 2, 108, `${cfg.cards.length} Karten · Antippen für die Figuren-Vorschau`, 16, M.textDim, { bold: false });
+    mtxt(this, W / 2, 100, `${cfg.cards.length} Karten · Antippen für die Figuren-Vorschau`, 16, M.textDim, { bold: false });
+    createFilterBar(this, 146, this.filter, () => this.layout());
 
     this.events.once('shutdown', () => this.closeDetail());
 
@@ -109,11 +118,29 @@ export class CollectionScene extends MenuBase {
       if (this.detail || this.leaving || !this.area.enabled) return;
       if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) > 14 * RENDER_SCALE) return;
       const wp = this.cameras.main.getWorldPoint(p.x, p.y);
-      if (wp.y < 124) return;
+      if (wp.y < TOP) return;
       const ly = wp.y - this.area.content.y;
-      const row = this.rows.find((r) => ly >= r.y0 && ly <= r.y1);
+      const row = this.rows.find((r) => r.cont.visible && ly >= r.y0 && ly <= r.y1);
       if (row && row.card.unit && FIGURES[row.card.unit]) this.openDetail(row.card);
     });
+  }
+
+  /** Sichtbare Karten nach Filter und Sortierung untereinander anordnen. */
+  private layout(): void {
+    const cfg = getConfig();
+    const shown = filterCards(cfg.cards, this.filter.filter, this.filter.byCost);
+    const byId = new Map(this.rows.map((r) => [r.card.id, r]));
+    for (const r of this.rows) r.cont.setVisible(false);
+    let y = 6;
+    for (const card of shown) {
+      const r = byId.get(card.id)!;
+      r.cont.setVisible(true).setY(y);
+      r.y0 = y;
+      r.y1 = y + r.h;
+      y += r.h + 16;
+    }
+    this.area.setContentHeight(y + 20);
+    this.area.scrollToTop();
   }
 
   update(_time: number, delta: number): void {

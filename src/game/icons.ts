@@ -692,6 +692,33 @@ export function textureTasks(scene: Phaser.Scene): (() => void)[] {
   g.lineStyle(2, 0xf0d0ff, 0.9);
   g.strokeCircle(24, 30, 16);
   g.generateTexture('mana_drop', 48, 48);
+  // Kartenart-Abzeichen (Handleiste): Zauber = Flasche, Gebäude = Turm
+  g.clear();
+  g.fillStyle(0x1a1430, 1);
+  g.fillCircle(24, 24, 22);
+  g.lineStyle(3, 0xf0a030, 1);
+  g.strokeCircle(24, 24, 21);
+  g.fillStyle(0xdcebf5, 1);
+  g.fillRect(20, 8, 8, 10);
+  g.fillCircle(24, 28, 11);
+  g.fillStyle(0xf0a030, 1);
+  g.fillCircle(24, 30, 8);
+  g.fillStyle(0x6b4224, 1);
+  g.fillRect(19, 6, 10, 4);
+  g.generateTexture('badge_spell', 48, 48);
+  g.clear();
+  g.fillStyle(0x1a1430, 1);
+  g.fillCircle(24, 24, 22);
+  g.lineStyle(3, 0xbfb49a, 1);
+  g.strokeCircle(24, 24, 21);
+  g.fillStyle(0xbfb49a, 1);
+  g.fillRect(14, 16, 20, 20);
+  g.fillRect(12, 10, 6, 8);
+  g.fillRect(21, 10, 6, 8);
+  g.fillRect(30, 10, 6, 8);
+  g.fillStyle(0x3a3046, 1);
+  g.fillRect(21, 26, 6, 10);
+  g.generateTexture('badge_building', 48, 48);
 
   });
   tasks.push(() => {

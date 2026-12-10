@@ -383,6 +383,17 @@ export class ScrollArea {
     this.content.add(obj);
   }
 
+  /** Zurück an den Anfang (z. B. nach dem Filtern). */
+  scrollToTop(): void {
+    this.velocity = 0;
+    this.setScroll(0);
+  }
+
+  /** Liegt ein Bildschirmpunkt im sichtbaren Bereich? */
+  contains(worldY: number): boolean {
+    return worldY >= this.y && worldY <= this.y + this.h;
+  }
+
   setContentHeight(hgt: number): void {
     this.max = Math.max(0, hgt - this.h);
     this.setScroll(this.scroll);

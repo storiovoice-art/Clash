@@ -84,34 +84,34 @@
   ],
   "botDecks": [
     [
-      "skelettarmee",
-      "riese",
       "magier",
-      "blitztrank",
-      "ritter",
       "koboldfass",
-      "flammentopf",
-      "fledermausschwarm"
-    ],
-    [
-      "ritter",
-      "graeber",
-      "hexe",
-      "eistrank",
-      "kanonenturm",
-      "babydrache",
-      "skelett",
-      "rammbock"
-    ],
-    [
+      "blitztrank",
+      "wuttrank",
       "geist",
       "drache",
+      "fledermausschwarm",
+      "steinkatapult"
+    ],
+    [
+      "rammbock",
+      "hexe",
+      "riese",
+      "kanonenturm",
+      "eistrank",
       "armbrustschuetze",
-      "wuttrank",
+      "drache",
+      "skelett"
+    ],
+    [
       "klonzauber",
+      "graeber",
       "schwarzskelett",
-      "schleimgolem",
-      "skelettarmee"
+      "drache",
+      "steinkatapult",
+      "skelettarmee",
+      "babydrache",
+      "flammentopf"
     ]
   ],
   "bot": {

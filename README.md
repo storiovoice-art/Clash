@@ -23,6 +23,34 @@ Da alle Builds mit demselben Debug-Schlüssel signiert sind, lassen sich neue Ve
 
 Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und kennt deine Hand nicht).
 
+## Karten
+
+25 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
+
+| Karte | Mana | Art | Kurz |
+|---|---|---|---|
+| Skelett, Skelettarmee, Ritter, Babydrache, Drache, Steinkatapult, Schleimgolem, Armbrustschützin | 1–7 | Einheit | die bisherigen Einheiten |
+| Flammentopf | 4 | Zauber | Flächenschaden |
+| Knochenturm | 4 | Gebäude | schießt auf alles |
+| Magier | 5 | Einheit | Feuerbälle mit Flächenschaden, Boden und Luft |
+| Hexe | 4 | Einheit | Giftkugeln: Gift über Zeit, leicht verlangsamt |
+| Riese | 5 | Einheit | sehr viel Leben, langsam, anfällig gegen Schwärme |
+| Schwarzskelett | 3 | Einheit | wirft Bombenfässer, nur Bodenziele |
+| Geist | 3 | Einheit | unsichtbar bis zum ersten Turmangriff |
+| Gräber | 4 | Einheit | überall setzbar, ca. 1 s unter der Erde |
+| Koboldfass | 3 | Einheit | Fass fliegt überallhin, 4 Kobolde |
+| Fledermausschwarm | 2 | Einheit | 5 schnelle, schwache Flieger |
+| Armbrustschütze | 2 | Einheit | günstiger Fernkämpfer, Boden und Luft |
+| Rammbock | 4 | Einheit | greift nur Türme/Gebäude an, wird nach 3 s schneller |
+| Kanonenturm | 3 | Gebäude | schießt 30 s auf Bodenziele |
+| Wuttrank | 2 | Zauber | 6 s rote Zone: eigene Einheiten schneller und stärker |
+| Blitztrank | 3 | Zauber | Flächenschaden, vernichtet Schwärme, schwach gegen Türme |
+| Eistrank | 4 | Zauber | friert Gegner, Gebäude und Türme 4 s ein |
+| Klonzauber | 3 | Zauber | kopiert eigene Einheiten (Kopien: 20 % Leben, voller Schaden) |
+
+**Platzierung:** Normale Einheiten und Gebäude nur auf der eigenen Hälfte. Koboldfass, Gräber und alle Zauber dürfen aufs ganze Feld, auch direkt neben gegnerische Türme (Koboldfass und Gräber nicht auf Türme und nicht in den Fluss). Die Vorschau zeigt die erlaubte Fläche, bei Zaubern den Wirkungskreis.
+**Zustände:** Eingefroren (bläulich mit Eiskristallen), Unsichtbar (eigener Geist halb durchsichtig, gegnerischer nur als Schimmern), Gift (grün), Wut (roter Schimmer), Klon (türkis), Untertauchen (Erdhügel mit Erdspur, Staubwolke beim Auftauchen). Klone und Kobolde zählen zur Obergrenze gleichzeitiger Einheiten.
+
 ## Menüs und Einstellungen
 
 * **Ladescreen** mit echtem Ladefortschritt und wechselnden Spieltipps. Die Tipps stehen in `src/config/tips.json` – einfach weitere Zeilen in die Liste `tips` schreiben.
@@ -38,7 +66,8 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 * **Leistung:** Beim Laden werden alle Figuren einmal in Animationsbilder (Texturen) vorgezeichnet. Im Match werden nur noch fertige Bilder angezeigt und wiederverwendet (Objekt-Pools), nichts wird pro Bild neu gezeichnet.
 * **Effekte-Qualität:** Niedrig = halb so viele Animationsbilder und keine Partikel; Mittel = normal; Hoch = alle Effekte. Läuft das Spiel auf Niedrig dauerhaft unter 40 FPS, zeigen die Figuren automatisch nur noch eine einfache Pose.
 * **Kartensammlung:** Die Karten zeigen ihre Figur. Antippen öffnet eine Vorschau (Spieler- und Gegnerseite) mit Stehen, Laufen, Angriff und Tod.
-* **Deck und Handleiste** zeigen weiter die Symbole, weil die Figuren dort zu klein wären.
+* **Deck und Handleiste** zeigen weiter die Symbole, weil die Figuren dort zu klein wären. Zauber tragen oben rechts ein Flaschen-, Gebäude ein Turm-Abzeichen.
+* **Kartensammlung und Deck-Bildschirm** lassen sich nach Art filtern (Alle, Einheiten, Zauber, Gebäude) und nach Manakosten sortieren.
 
 **Eine Figur bearbeiten:** Jede Figur liegt in einer eigenen Datei in `src/game/figures/` (z. B. `ritter.ts`) und besteht nur aus Daten: Teile aus einfachen Formen, Drehpunkte und Keyframes je Animation. Gemeinsame Farben, Umrandung und Lichtrichtung stehen in `palette.ts`.
 
@@ -47,8 +76,10 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 ## Balancing – alles in zwei Dateien
 
 * `src/config/cards.json` – alle Karten und Einheiten (Kosten, Leben, Schaden, Angriffstempo, Reichweite, Lauftempo, Zieltyp, Flug, Flächenschaden, Todes-Spawn …).
+  Neue Werte: `placement` (`own`/`anywhere`), `drop` (Flugzeit des Fasses), `burrowTime` (Gräber), `invisibleUntilTowerAttack` (Geist), `poison` (Hexe: Schaden/s, Dauer, Verlangsamung), `charge` (Rammbock: nach wie vielen Sekunden, wie viel schneller), bei Zaubern `effect` (`damage`, `rage`, `freeze`, `clone`), `duration`, `speedMultiplier`, `attackRateMultiplier`, `damageMultiplier`, `cloneHpFactor` und `towerDamageFactor`.
   **Neue Karte:** Eintrag in `units` (bei Truppen/Gebäuden) und in `cards` hinzufügen – fertig. Unbekannte Symbole bekommen ein Ersatzsymbol.
 * `src/config/balance.json` – Arena, Türme, Mana-Rate, Matchdauer, Verlängerung, Einheitenlimit, Standard-Deck, Bot-Decks, Bot-Verhalten pro Stufe, Modi und Überlebens-Wellen.
+  Neu: `randomDeckMinTroops`/`randomDeckMaxSpells` (Zufalls-Deck: mindestens 4 Einheiten, höchstens 2 Zauber), `survival.lateUnitPool` und `survival.lateFromWave` (neue Einheiten ab Welle 4).
 
 Nach einer Änderung prüfen die Tests (`npm test`) automatisch, ob die Konfiguration gültig ist.
 

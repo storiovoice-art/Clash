@@ -1,6 +1,7 @@
 // Bot-Gegner. Sieht nur öffentliche Informationen: Einheiten und Türme auf dem Feld,
 // eigene Hand und eigenes Mana sowie die Karten, die der Gegner sichtbar ausspielt.
 // Er bekommt kein Extra-Mana und kennt weder Hand noch Mana des Spielers.
+import { placementOf } from './arena';
 import type { Entity } from './combat';
 import { dps, isTargetable } from './combat';
 import type { Match, MatchEvent } from './match';
@@ -30,6 +31,8 @@ export class Bot {
   /** Schätzung des gegnerischen Manas aus sichtbaren Ausspielungen (nur Schwer). */
   oppManaEstimate: number;
   private lastDefendLane: 0 | 1 | null = null;
+  /** Seit wann eine Karte auf der Hand liegt (für den Kartenumlauf). */
+  private heldSince = new Map<string, number>();
   playsMade = 0;
 
   constructor(
@@ -145,11 +148,19 @@ export class Bot {
     if (card.type === 'spell') {
       const sp = card.spell!;
       if (!t.centroid) return -99;
+      const effect = sp.effect ?? 'damage';
+      // Wut und Klon helfen nicht bei der Abwehr; dafür gibt es trySpell
+      if (effect === 'rage' || effect === 'clone') return -99;
       let val = 0;
+      let all = 0;
       for (const u of t.units) {
         const lp = this.local(u);
-        if (Math.hypot(lp.x - t.centroid.x, lp.y - t.centroid.y) <= sp.radius + 0.3 && u.hp <= sp.damage * 1.3) val += this.unitValue(u);
+        if (Math.hypot(lp.x - t.centroid.x, lp.y - t.centroid.y) > sp.radius + 0.3) continue;
+        all += this.unitValue(u);
+        if (u.hp <= sp.damage * 1.3) val += this.unitValue(u);
       }
+      // Eistrank: gegen große Angriffe (viel Wert auf einmal)
+      if (effect === 'freeze') return all >= Math.max(6, card.cost * 1.5) ? all * 0.6 - card.cost * 0.5 + 1 : -99;
       if (val < card.cost * 0.9) return -99;
       return val - card.cost * 0.5 + 1;
     }
@@ -176,9 +187,18 @@ export class Bot {
 
   // ---------- Entscheidungen ----------
 
+  /** Wie lange eine Karte schon auf der Hand liegt (s). */
+  private heldFor(id: string): number {
+    const t = this.heldSince.get(id);
+    return t === undefined ? 0 : this.match.time - t;
+  }
+
   private think(): void {
     const m = this.match;
     const max = m.config.balance.mana.max;
+    const hand = m.players[this.team].deck.hand;
+    for (const id of hand) if (!this.heldSince.has(id)) this.heldSince.set(id, m.time);
+    for (const id of [...this.heldSince.keys()]) if (!hand.includes(id)) this.heldSince.delete(id);
     const threats = this.analyzeThreats();
     for (const t of threats) {
       if (t.value <= 0.2) {
@@ -204,7 +224,8 @@ export class Bot {
     // 2. Zauber-Gelegenheiten
     if (this.difficulty !== 'easy' && this.trySpell()) return;
 
-    // 3. Angreifen / Mana nicht verschwenden
+    // 3. Angreifen / Mana nicht verschwenden (ohne gegnerische Türme, z. B. Überleben: nur verteidigen)
+    if (!m.entities.some((e) => e.kind === 'tower' && e.team === this.opp && e.alive)) return;
     const threatTotal = threats[0].value + threats[1].value;
     let threshold = this.profile.attackManaThreshold;
     if (this.profile.trackOpponentMana && this.oppManaEstimate <= 3) threshold = Math.min(threshold, 6);
@@ -212,6 +233,8 @@ export class Bot {
       if (this.attack()) return;
     }
     if (threatTotal < 1 && this.mana >= max - 0.3 && this.playFiller()) return;
+    // Spezialkarten nicht ewig auf der Hand behalten (volle Leiste oder lange gehalten)
+    if (this.unclog(this.mana >= max - 0.3)) return;
 
     // 4. Angriff unterstützen
     if (this.push && this.profile.supportPushes && m.time < this.push.until) this.support();
@@ -234,13 +257,21 @@ export class Bot {
     const options = this.affordable();
     if (!options.length) return false;
     const urgent = (t.front?.y ?? 0) >= 20;
+    // Auf eine lange gehaltene teure Karte sparen, solange es nicht brennt
+    if (!urgent && this.difficulty !== 'easy') {
+      const hand = this.match.players[this.team].deck.hand.map((id) => this.match.card(id));
+      const waiting = hand.some((c) => c.type !== 'spell' && this.heldFor(c.id) > 20 && c.cost > this.mana && !options.some((o) => o.card.id === c.id));
+      if (waiting && !options.some((o) => this.heldFor(o.card.id) > 20 && this.scoreDefense(o.card, t) > -50)) return false;
+    }
     let choice: { card: CardDef; index: number } | null = null;
     if (this.rng.chance(this.profile.mistakeChance)) {
       choice = this.rng.pick(options);
     } else {
       let best = -Infinity;
       for (const o of options) {
-        const s = this.scoreDefense(o.card, t);
+        let s = this.scoreDefense(o.card, t);
+        // Karten, die schon lange auf der Hand liegen, bevorzugen (sonst verstopft die Hand)
+        if (s > -50 && this.heldFor(o.card.id) > 20) s += 3;
         if (s > best) {
           best = s;
           choice = o;
@@ -287,33 +318,109 @@ export class Bot {
     const m = this.match;
     const options = this.affordable().filter((o) => o.card.type === 'spell');
     if (!options.length) return false;
+    const extra = this.difficulty === 'hard' ? 1 : 2;
     for (const o of options) {
       const sp = o.card.spell!;
+      const effect = sp.effect ?? 'damage';
+      if (effect === 'rage' || effect === 'clone') {
+        if (this.trySupportSpell(o.index, o.card, extra)) return true;
+        continue;
+      }
       // Turm erledigen, wenn der Zauber reicht
-      for (const tw of m.entities) {
-        if (tw.team === this.team || tw.kind !== 'tower' || !tw.alive) continue;
-        if (tw.hp <= sp.damage * sp.towerDamageFactor) {
-          return this.playLocal(o.index, o.card, this.local(tw));
+      if (effect === 'damage') {
+        for (const tw of m.entities) {
+          if (tw.team === this.team || tw.kind !== 'tower' || !tw.alive) continue;
+          if (tw.hp <= sp.damage * sp.towerDamageFactor) {
+            return this.playLocal(o.index, o.card, this.local(tw));
+          }
         }
       }
-      // Lohnende Gruppe treffen
+      // Lohnende Gruppe treffen (Blitz: Schwärme; Eis: große Angriffe auf unserer Seite)
       let bestVal = 0;
       let bestPos: Vec | null = null;
       const enemies = m.entities.filter((e) => isTargetable(e) && e.team !== this.team && e.kind === 'unit');
       for (const c of enemies) {
+        if (effect === 'freeze' && this.local(c).y < m.arena.riverTop) continue;
         let val = 0;
         for (const e of enemies) {
-          if (Math.hypot(e.x - c.x, e.y - c.y) <= sp.radius && e.hp <= sp.damage * 1.3) val += this.unitValue(e);
+          if (Math.hypot(e.x - c.x, e.y - c.y) > sp.radius) continue;
+          if (effect === 'freeze' || e.hp <= sp.damage * 1.3) val += this.unitValue(e);
         }
         if (val > bestVal) {
           bestVal = val;
           bestPos = this.local(c);
         }
       }
-      const need = o.card.cost + (this.difficulty === 'hard' ? 1 : 2);
+      const need = effect === 'freeze' ? Math.max(6, o.card.cost * 1.5) + extra - 1 : o.card.cost + extra;
       if (bestPos && bestVal >= need) return this.playLocal(o.index, o.card, bestPos);
     }
     return false;
+  }
+
+  /** Volle Mana-Leiste: Spezialkarten (Wut, Klon, Gräber, Koboldfass) nicht ewig auf der Hand behalten. */
+  private unclog(full: boolean): boolean {
+    const options = this.affordable().filter((o) => full || this.heldFor(o.card.id) > 25);
+    for (const o of options) {
+      const sp = o.card.spell;
+      if (sp && (sp.effect === 'rage' || sp.effect === 'clone') && this.trySupportSpell(o.index, o.card, -o.card.cost, true)) return true;
+    }
+    if (options.some((o) => o.card.type === 'troop' && placementOf(o.card) === 'anywhere')) return this.towerStrike();
+    return false;
+  }
+
+  /** Wuttrank bei eigenem Vorstoß, Klonzauber auf eigene Einheitengruppen. */
+  private trySupportSpell(index: number, card: CardDef, extra: number, relaxed = false): boolean {
+    const m = this.match;
+    const sp = card.spell!;
+    const rage = sp.effect === 'rage';
+    const own = m.entities.filter((e) => e.alive && e.team === this.team && e.kind === 'unit' && e.deployTimer <= 0 && (!rage || e.rage <= 0) && (rage || !e.clone));
+    // nur mitten im Kampf: Gegner (Einheiten, Gebäude oder Türme) in der Nähe der Gruppe
+    const foes = m.entities.filter((e) => e.alive && e.team !== this.team && isTargetable(e));
+    const nearFoe = (c: Entity) => foes.some((f) => Math.hypot(f.x - c.x, f.y - c.y) <= 6);
+    let bestVal = 0;
+    let bestPos: Vec | null = null;
+    for (const c of own) {
+      const lc = this.local(c);
+      // Wut nur beim Vorstoß: Gruppe ist am Fluss oder schon drüben
+      if (rage && lc.y > m.arena.riverBottom + 1.5 && !relaxed) continue;
+      if (!nearFoe(c) && !relaxed) continue;
+      let val = 0;
+      let n = 0;
+      for (const e of own) {
+        if (Math.hypot(e.x - c.x, e.y - c.y) > sp.radius * 0.9) continue;
+        val += this.unitValue(e);
+        n++;
+      }
+      if (!rage && n < (relaxed ? 2 : 3)) continue;
+      if (val > bestVal) {
+        bestVal = val;
+        bestPos = lc;
+      }
+    }
+    if (!bestPos || bestVal < card.cost + extra + 1) return false;
+    // Wut ein Stück voraus, damit die Gruppe hineinläuft
+    const lp = rage ? { x: bestPos.x, y: bestPos.y - 1 } : bestPos;
+    return this.playLocal(index, card, lp);
+  }
+
+  /** Koboldfass und Gräber direkt neben einen gegnerischen Turm. */
+  private towerStrike(): boolean {
+    const m = this.match;
+    const options = this.affordable().filter((o) => o.card.type === 'troop' && placementOf(o.card) === 'anywhere');
+    if (!options.length) return false;
+    const towers = m.entities.filter((e) => e.kind === 'tower' && e.team === this.opp && e.alive);
+    if (!towers.length) return false;
+    // bevorzugt der schwächste Wachturm, sonst der Thron
+    const guards = towers.filter((t) => t.towerRole === 'guard').sort((a, b) => a.hp - b.hp);
+    const target = guards[0] ?? towers[0];
+    const tl = this.local(target);
+    const toCenter = tl.x < m.arena.width / 2 ? 1 : -1;
+    const o = this.rng.pick(options);
+    // neben den Turm, auf der Seite zur Feldmitte (dort hilft der Thron weniger)
+    const lp = target.towerRole === 'throne' ? { x: tl.x + toCenter * 2.2, y: tl.y + 2.2 } : { x: tl.x + toCenter * 2.0, y: tl.y + 0.6 };
+    const ok = this.playLocal(o.index, o.card, lp);
+    if (ok) this.push = { lane: m.arena.laneOf(target.x), until: m.time + 10 };
+    return ok;
   }
 
   private chooseAttackLane(): 0 | 1 {
@@ -331,7 +438,10 @@ export class Bot {
 
   private attack(): boolean {
     const a = this.match.arena;
-    const options = this.affordable().filter((o) => o.card.type === 'troop');
+    // Koboldfass/Gräber ab und zu gezielt an einen Turm, sonst normale Angriffe mit großen Karten
+    if (this.rng.chance(this.difficulty === 'easy' ? 0.1 : this.difficulty === 'medium' ? 0.3 : 0.4) && this.towerStrike()) return true;
+    const options = this.affordable().filter((o) => o.card.type === 'troop' && placementOf(o.card) !== 'anywhere');
+    if (!options.length) return this.towerStrike();
     if (!options.length) return false;
     const lane = this.chooseAttackLane();
     const laneX = this.laneX(lane);

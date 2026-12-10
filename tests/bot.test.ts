@@ -1,3 +1,4 @@
+import { placementOf } from '../src/logic/arena';
 import { Bot } from '../src/logic/bot';
 import { Match } from '../src/logic/match';
 import { cfg, newMatch, setHand } from './helpers';
@@ -46,7 +47,8 @@ describe('Bot', () => {
       bot.update(dt);
       m.step(dt);
       for (const ev of m.drainEvents()) {
-        if (ev.type === 'cardPlayed' && ev.team === 1 && m.card(ev.cardId).type !== 'spell') {
+        // Ausnahme laut Platzierungsregeln: Koboldfass und Gräber dürfen überall hin
+        if (ev.type === 'cardPlayed' && ev.team === 1 && placementOf(m.card(ev.cardId)) === 'own') {
           expect(ev.y).toBeLessThanOrEqual(m.arena.riverTop);
         }
       }

@@ -47,6 +47,13 @@ export class WaveDirector {
   }
 
   startWave(): void {
+    const m0 = this.match;
+    // Feld voll (Obergrenze gleichzeitiger Einheiten): Welle kurz zurückhalten statt sie leer zu zählen
+    if (m0.unitCount() >= m0.config.balance.match.maxUnits) {
+      this.timer = 1;
+      this.waveAge = 0;
+      return;
+    }
     this.wave++;
     this.waveAge = 0;
     this.timer = this.def.maxWaveDuration;
