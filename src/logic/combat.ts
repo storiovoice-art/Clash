@@ -1,5 +1,5 @@
 // Kampfberechnung: Entitäten, Zielwahl und Schaden. Reine Funktionen ohne Darstellung.
-import type { TargetType, Team, Vec } from './types';
+import type { PoisonDef, TargetType, Team, Vec } from './types';
 
 export type EntityKind = 'unit' | 'building' | 'tower';
 export type TowerRole = 'guard' | 'throne';
@@ -43,6 +43,34 @@ export interface Entity {
   dmgScale?: number;
   facing: number; // -1 links, 1 rechts (nur Darstellung)
   lastHitAt: number;
+
+  // ---- Spezialzustände ----
+  /** Restzeit eingefroren (keine Bewegung, kein Angriff) */
+  frozen: number;
+  /** Unsichtbar: wird von Gegnern nicht als Ziel gewählt (Flächenschaden trifft trotzdem) */
+  invisible: boolean;
+  /** Restzeit unter der Erde: weder Ziel noch treffbar */
+  burrowTimer: number;
+  /** Startpunkt der Erdspur (Darstellung) */
+  burrowFrom: Vec | null;
+  /** Vergiftung */
+  poisonTime: number;
+  poisonDps: number;
+  poisonSlow: number;
+  poisonTeam: Team;
+  poisonTick: number;
+  /** Wut-Buff: Restzeit und Faktoren */
+  rage: number;
+  rageSpeed: number;
+  rageRate: number;
+  rageDamage: number;
+  /** Kopie aus dem Klonzauber (lässt sich nicht erneut klonen) */
+  clone: boolean;
+  /** Rammbock: Laufzeit und Sturm-Werte */
+  walkTime: number;
+  charge: { after: number; speedMultiplier: number } | null;
+  /** Gift, das die eigenen Treffer verursachen (Hexe) */
+  poison: PoisonDef | null;
 }
 
 export interface Projectile {
@@ -60,6 +88,65 @@ export interface Projectile {
   targets: TargetType;
   alive: boolean;
   visual: string; // defId des Schützen, damit die Darstellung passende Geschosse zeichnet
+  poison: PoisonDef | null;
+}
+
+/** Kann als Ziel gewählt werden (nicht unsichtbar, nicht unter der Erde). */
+export function isTargetable(e: Entity): boolean {
+  return e.alive && !e.invisible && e.burrowTimer <= 0;
+}
+
+/** Kann von Flächenschaden und Zaubern getroffen werden (nicht unter der Erde). */
+export function isHittable(e: Entity): boolean {
+  return e.alive && e.burrowTimer <= 0;
+}
+
+/** Standardwerte der Spezialzustände (für neue Entitäten). */
+export function statusDefaults(team: Team): Pick<
+  Entity,
+  'frozen' | 'invisible' | 'burrowTimer' | 'burrowFrom' | 'poisonTime' | 'poisonDps' | 'poisonSlow' | 'poisonTeam' | 'poisonTick' | 'rage' | 'rageSpeed' | 'rageRate' | 'rageDamage' | 'clone' | 'walkTime' | 'charge' | 'poison'
+> {
+  return {
+    frozen: 0,
+    invisible: false,
+    burrowTimer: 0,
+    burrowFrom: null,
+    poisonTime: 0,
+    poisonDps: 0,
+    poisonSlow: 1,
+    poisonTeam: (1 - team) as Team,
+    poisonTick: 0,
+    rage: 0,
+    rageSpeed: 1,
+    rageRate: 1,
+    rageDamage: 1,
+    clone: false,
+    walkTime: 0,
+    charge: null,
+    poison: null,
+  };
+}
+
+/** Aktuelles Lauftempo mit Wut, Gift und Sturm. */
+export function effectiveSpeed(e: Entity): number {
+  let s = e.speed;
+  if (e.rage > 0) s *= e.rageSpeed;
+  if (e.poisonTime > 0) s *= e.poisonSlow;
+  if (e.charge && e.walkTime >= e.charge.after) s *= e.charge.speedMultiplier;
+  return s;
+}
+
+/** Faktor, mit dem die Angriffs-Abklingzeit abläuft (Wut schneller, Gift langsamer). */
+export function attackRate(e: Entity): number {
+  let r = 1;
+  if (e.rage > 0) r *= e.rageRate;
+  if (e.poisonTime > 0) r *= e.poisonSlow;
+  return r;
+}
+
+/** Schaden eines Angriffs mit Wut-Buff. */
+export function effectiveDamage(e: Entity): number {
+  return e.rage > 0 ? Math.round(e.damage * e.rageDamage) : e.damage;
 }
 
 export function isStructure(e: Entity): boolean {
@@ -96,7 +183,7 @@ export function findNearestTarget(attacker: Entity, candidates: Entity[], maxDis
   let best: Entity | null = null;
   let bestD = Infinity;
   for (const c of candidates) {
-    if (c.team === attacker.team || !c.alive) continue;
+    if (c.team === attacker.team || !isTargetable(c)) continue;
     if (!canTarget(attacker.targets, c)) continue;
     const d = edgeDistance(attacker, c);
     if (d > maxDistance) continue;
@@ -135,7 +222,7 @@ export function defaultStructureTarget(attacker: Entity, all: Entity[], lane: 0 
 export function splashVictims(center: Vec, radius: number, attackerTeam: Team, targets: TargetType, all: Entity[]): Entity[] {
   const out: Entity[] = [];
   for (const e of all) {
-    if (!e.alive || e.team === attackerTeam) continue;
+    if (!isHittable(e) || e.team === attackerTeam) continue;
     if (!canTarget(targets, e)) continue;
     if (Math.hypot(e.x - center.x, e.y - center.y) - e.radius <= radius) out.push(e);
   }

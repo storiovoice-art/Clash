@@ -63,7 +63,8 @@ export class WaveDirector {
     }
     let guard = 50;
     while (budget > 0 && guard-- > 0) {
-      const options = this.def.unitPool.filter((id) => {
+      const pool = w >= this.def.lateFromWave ? [...this.def.unitPool, ...this.def.lateUnitPool] : this.def.unitPool;
+      const options = pool.filter((id) => {
         const c = cfg.cardById[id];
         return c.type !== 'spell' && c.cost <= budget;
       });

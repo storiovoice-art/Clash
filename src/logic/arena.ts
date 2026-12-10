@@ -1,5 +1,11 @@
 // Geometrie der Arena: Fluss, Brücken, Bahnen, gültige Platzierung, Wegfindung.
-import type { Balance, BridgeDef, CardDef, Team, Vec } from './types';
+import type { Balance, BridgeDef, CardDef, PlacementRule, Team, Vec } from './types';
+
+/** Platzierungsregel einer Karte (Zauber: überall). */
+export function placementOf(card: CardDef): PlacementRule | 'spell' {
+  if (card.type === 'spell') return 'spell';
+  return card.placement ?? 'own';
+}
 
 export type Side = 'bottom' | 'top' | 'river';
 
@@ -80,9 +86,26 @@ export class Arena {
     return { x0: m, x1: this.width - m, y0: m, y1: this.riverTop - m };
   }
 
+  /** Liegt der Punkt im Fluss (Brücken zählen nicht als Fluss)? */
+  inRiver(x: number, y: number): boolean {
+    return y > this.riverTop && y < this.riverBottom && !this.bridgeAt(x);
+  }
+
+  /** Ganzes Feld mit Rand (für Karten mit Platzierung 'anywhere'). */
+  fieldRect(): { x0: number; x1: number; y0: number; y1: number } {
+    const m = this.margin;
+    return { x0: m, x1: this.width - m, y0: m, y1: this.height - m };
+  }
+
+  /** Prüft nur die Geometrie (Hälfte, Feld, Fluss). Türme prüft Match.isValidPlacement. */
   isValidPlacement(team: Team, card: CardDef, x: number, y: number): boolean {
-    if (card.type === 'spell') {
+    const rule = placementOf(card);
+    if (rule === 'spell') {
       return x >= 0 && x <= this.width && y >= 0 && y <= this.height;
+    }
+    if (rule === 'anywhere') {
+      const r = this.fieldRect();
+      return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 && !this.inRiver(x, y);
     }
     const r = this.placementRect(team);
     return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
@@ -90,8 +113,15 @@ export class Arena {
 
   /** Klemmt eine Position in den gültigen Bereich (für Bots). */
   clampPlacement(team: Team, card: CardDef, p: Vec): Vec {
-    if (card.type === 'spell') {
+    const rule = placementOf(card);
+    if (rule === 'spell') {
       return { x: clamp(p.x, 0, this.width), y: clamp(p.y, 0, this.height) };
+    }
+    if (rule === 'anywhere') {
+      const r = this.fieldRect();
+      const q = { x: clamp(p.x, r.x0, r.x1), y: clamp(p.y, r.y0, r.y1) };
+      if (this.inRiver(q.x, q.y)) q.y = q.y < this.centerY ? this.riverTop - 0.05 : this.riverBottom + 0.05;
+      return q;
     }
     const r = this.placementRect(team);
     return { x: clamp(p.x, r.x0, r.x1), y: clamp(p.y, r.y0, r.y1) };

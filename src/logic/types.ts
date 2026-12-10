@@ -25,14 +25,49 @@ export interface UnitDef {
   building?: boolean;
   lifetime?: number;
   deathSpawn?: { unit: string; count: number } | null;
+  /** Unsichtbar bis zum ersten Angriff auf einen Turm (Geist). */
+  invisibleUntilTowerAttack?: boolean;
+  /** Sekunden unter der Erde nach dem Ausspielen (Gräber). */
+  burrowTime?: number;
+  /** Treffer vergiften und verlangsamen (Hexe). */
+  poison?: PoisonDef | null;
+  /** Wird nach einiger Laufzeit schneller (Rammbock). */
+  charge?: { after: number; speedMultiplier: number } | null;
 }
+
+export interface PoisonDef {
+  /** Schaden pro Sekunde */
+  dps: number;
+  /** Dauer in Sekunden */
+  duration: number;
+  /** Faktor für Lauf- und Angriffstempo während der Vergiftung (z. B. 0.85) */
+  slow: number;
+}
+
+export type SpellEffect = 'damage' | 'rage' | 'freeze' | 'clone';
 
 export interface SpellDef {
   radius: number;
   damage: number;
   towerDamageFactor: number;
+  /** Flugzeit der Flasche bis zur Wirkung */
   delay: number;
+  /** Art der Wirkung (Standard: damage) */
+  effect?: SpellEffect;
+  /** Wut: Dauer der Zone; Eis: Dauer des Einfrierens */
+  duration?: number;
+  /** Wut: Faktor für das Lauftempo */
+  speedMultiplier?: number;
+  /** Wut: Faktor für das Angriffstempo (größer = schneller) */
+  attackRateMultiplier?: number;
+  /** Wut: Faktor für den Schaden */
+  damageMultiplier?: number;
+  /** Klon: Lebenspunkte der Kopie als Anteil (0.2 = 20 %) */
+  cloneHpFactor?: number;
 }
+
+/** Wo eine Karte ausgespielt werden darf. own = eigene Hälfte, anywhere = ganzes Feld (nicht auf Türmen, nicht im Fluss). */
+export type PlacementRule = 'own' | 'anywhere';
 
 export interface CardDef {
   id: string;
@@ -45,6 +80,10 @@ export interface CardDef {
   color: string;
   description: string;
   spell?: SpellDef;
+  /** Platzierung (Standard: Zauber überall, sonst eigene Hälfte) */
+  placement?: PlacementRule;
+  /** Flugzeit in Sekunden, wenn die Einheiten in einem Fass geworfen werden (Koboldfass) */
+  drop?: number;
 }
 
 export interface Vec {
@@ -99,6 +138,9 @@ export interface SurvivalDef {
   hpScalePerWave: number;
   damageScalePerWave: number;
   unitPool: string[];
+  /** Zusätzliche Karten ab Welle lateFromWave */
+  lateUnitPool: string[];
+  lateFromWave: number;
   bossEvery: number;
   bossCard: string;
 }
@@ -133,6 +175,9 @@ export interface Balance {
     deckSize: number;
     retargetInterval: number;
     firstHitDelayFactor: number;
+    /** Zufalls-Deck: mindestens so viele Einheiten-Karten, höchstens so viele Zauber */
+    randomDeckMinTroops: number;
+    randomDeckMaxSpells: number;
   };
   defaultDeck: string[];
   botDecks: string[][];

@@ -32,3 +32,33 @@ export class DeckCycle {
 export function randomDeck(cardIds: string[], size: number, rng: Rng): string[] {
   return rng.shuffle([...cardIds]).slice(0, size);
 }
+
+/**
+ * Zufalls-Deck mit Regeln: mindestens minTroops Einheiten-Karten und höchstens maxSpells Zauber.
+ * Sind zu wenige Einheiten vorhanden, wird mit anderen Karten aufgefüllt.
+ */
+export function randomDeckWithRules(
+  cards: { id: string; type: string }[],
+  size: number,
+  rng: Rng,
+  minTroops: number,
+  maxSpells: number,
+): string[] {
+  const order = rng.shuffle([...cards]);
+  const deck: string[] = [];
+  let spells = 0;
+  for (const c of order) {
+    if (deck.length >= Math.min(minTroops, size)) break;
+    if (c.type === 'troop') deck.push(c.id);
+  }
+  for (const c of order) {
+    if (deck.length >= size) break;
+    if (deck.includes(c.id)) continue;
+    if (c.type === 'spell') {
+      if (spells >= maxSpells) continue;
+      spells++;
+    }
+    deck.push(c.id);
+  }
+  return rng.shuffle(deck);
+}

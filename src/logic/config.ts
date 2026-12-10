@@ -44,8 +44,11 @@ export function validateConfig(cfg: GameConfig): string[] {
     if (c.type === 'troop' || c.type === 'building') {
       if (!c.unit || !cfg.units[c.unit]) errs.push(`${c.id}: unbekannte Einheit '${c.unit}'`);
       if (!(c.count && c.count >= 1)) errs.push(`${c.id}: count muss >= 1 sein`);
+      if (c.placement && !['own', 'anywhere'].includes(c.placement)) errs.push(`${c.id}: placement ungültig`);
+      if (c.type === 'building' && c.placement === 'anywhere') errs.push(`${c.id}: Gebäude nur auf der eigenen Hälfte`);
     } else if (c.type === 'spell') {
       if (!c.spell) errs.push(`${c.id}: Zauber ohne 'spell'-Werte`);
+      else if (c.spell.effect && !['damage', 'rage', 'freeze', 'clone'].includes(c.spell.effect)) errs.push(`${c.id}: Zauber-Wirkung ungültig`);
     } else {
       errs.push(`${c.id}: unbekannter Typ '${c.type}'`);
     }
@@ -64,7 +67,7 @@ export function validateConfig(cfg: GameConfig): string[] {
   };
   deckCheck(b.defaultDeck, 'defaultDeck');
   b.botDecks.forEach((d, i) => deckCheck(d, `botDecks[${i}]`));
-  for (const id of b.survival.unitPool) if (!cfg.cardById[id]) errs.push(`survival.unitPool: unbekannte Karte '${id}'`);
+  for (const id of [...b.survival.unitPool, ...(b.survival.lateUnitPool ?? [])]) if (!cfg.cardById[id]) errs.push(`survival: unbekannte Karte '${id}'`);
   if (!cfg.cardById[b.survival.bossCard]) errs.push('survival.bossCard unbekannt');
   if (cfg.cards.length < b.match.deckSize) errs.push('Zu wenige Karten für ein Deck');
   return errs;

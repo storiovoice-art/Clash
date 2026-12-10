@@ -2,7 +2,7 @@
 // eigene Hand und eigenes Mana sowie die Karten, die der Gegner sichtbar ausspielt.
 // Er bekommt kein Extra-Mana und kennt weder Hand noch Mana des Spielers.
 import type { Entity } from './combat';
-import { dps } from './combat';
+import { dps, isTargetable } from './combat';
 import type { Match, MatchEvent } from './match';
 import { Rng } from './rng';
 import type { BotProfile, CardDef, Difficulty, Team, Vec } from './types';
@@ -100,6 +100,8 @@ export class Bot {
     const out: [LaneThreat, LaneThreat] = [mk(0), mk(1)];
     for (const e of this.match.entities) {
       if (!e.alive || e.team === this.team || e.kind === 'tower') continue;
+      // Unsichtbare oder unterirdische Gegner sieht der Bot nicht
+      if (!isTargetable(e)) continue;
       const lp = this.local(e);
       // Bedrohung: Gegner kurz vor dem Fluss oder bereits auf unserer Seite
       if (lp.y < arena.riverTop - 3.5) continue;
@@ -222,7 +224,7 @@ export class Bot {
 
   private playLocal(index: number, card: CardDef, lp: Vec): boolean {
     const m = this.match;
-    const g = m.arena.clampPlacement(this.team, card, this.global(this.noisy(lp)));
+    const g = m.clampPlacement(this.team, card, this.global(this.noisy(lp)));
     const res = m.playCard(this.team, index, g.x, g.y);
     if (res.ok) this.playsMade++;
     return res.ok;
@@ -297,7 +299,7 @@ export class Bot {
       // Lohnende Gruppe treffen
       let bestVal = 0;
       let bestPos: Vec | null = null;
-      const enemies = m.entities.filter((e) => e.alive && e.team !== this.team && e.kind === 'unit');
+      const enemies = m.entities.filter((e) => isTargetable(e) && e.team !== this.team && e.kind === 'unit');
       for (const c of enemies) {
         let val = 0;
         for (const e of enemies) {

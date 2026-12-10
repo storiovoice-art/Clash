@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Bot } from '../../logic/bot';
 import type { Entity } from '../../logic/combat';
+import { placementOf } from '../../logic/arena';
 import { Match, type MatchEvent } from '../../logic/match';
 import type { Difficulty, ModeId } from '../../logic/types';
 import { createCardView, type CardView } from '../cardView';
@@ -393,9 +394,30 @@ export class BattleScene extends BaseScene {
     const card = this.match.card(this.match.players[0].deck.hand[this.selected]);
     const a = this.match.arena;
     const T = this.T;
-    if (card.type === 'spell') {
+    const rule = placementOf(card);
+    if (rule === 'spell') {
       this.overlay.lineStyle(3, 0xf0a030, 0.6);
       this.overlay.strokeRect(this.sx(0), this.sy(0), a.width * T, a.height * T);
+      return;
+    }
+    if (rule === 'anywhere') {
+      // Ganzes Feld erlaubt, außer Fluss (Brücken gehen) und Türme
+      const f = a.fieldRect();
+      this.overlay.fillStyle(0x60ff80, 0.1);
+      this.overlay.fillRect(this.sx(f.x0), this.sy(f.y0), (f.x1 - f.x0) * T, (f.y1 - f.y0) * T);
+      this.overlay.fillStyle(0xd02020, 0.3);
+      let x0 = 0;
+      for (const b of [...a.bridges].sort((p, q) => p.x - q.x)) {
+        this.overlay.fillRect(this.sx(x0), this.sy(a.riverTop), (b.x - b.halfWidth - x0) * T, (a.riverBottom - a.riverTop) * T);
+        x0 = b.x + b.halfWidth;
+      }
+      this.overlay.fillRect(this.sx(x0), this.sy(a.riverTop), (a.width - x0) * T, (a.riverBottom - a.riverTop) * T);
+      for (const t of this.match.entities) {
+        if (t.kind !== 'tower' || !t.alive) continue;
+        this.overlay.fillCircle(this.sx(t.x), this.sy(t.y), (t.radius + 0.35) * T);
+      }
+      this.overlay.lineStyle(3, 0x80ff9a, 0.7);
+      this.overlay.strokeRect(this.sx(f.x0), this.sy(f.y0), (f.x1 - f.x0) * T, (f.y1 - f.y0) * T);
       return;
     }
     const r = a.placementRect(0);
@@ -416,7 +438,7 @@ export class BattleScene extends BaseScene {
     }
     const card = this.match.card(this.match.players[0].deck.hand[this.selected]);
     const w = this.toWorld(px, py);
-    const valid = this.match.arena.isValidPlacement(0, card, w.x, w.y);
+    const valid = this.match.isValidPlacement(0, card, w.x, w.y);
     const gx = this.sx(w.x);
     const gy = this.sy(w.y);
     if (card.type === 'spell') {
@@ -453,7 +475,10 @@ export class BattleScene extends BaseScene {
     }
     playSound('error');
     if (res.reason === 'mana') this.toast('Zu wenig Mana!');
-    else if (res.reason === 'placement') this.toast('Nur auf deiner Hälfte!');
+    else if (res.reason === 'placement') {
+      const card = this.match.card(this.match.players[0].deck.hand[index]);
+      this.toast(placementOf(card) === 'anywhere' ? 'Nicht auf Türme oder in den Fluss!' : 'Nur auf deiner Hälfte!');
+    }
     else if (res.reason === 'limit') this.toast('Zu viele Einheiten auf dem Feld!');
     this.ghost.setVisible(false);
     this.ghostRing.clear();
