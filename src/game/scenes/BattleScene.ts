@@ -22,6 +22,7 @@ import { embedTexture, glassTexture, type TimeState } from '../hudArt';
 import { ChatSession } from '../../logic/chat/chatSession';
 import { getChatConfig, type ChatItem } from '../../logic/chat/chatConfig';
 import { ChatUi } from '../chatUi';
+import { ChatBubbles } from '../chatBubbles';
 import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
 import { chatSettings } from '../chatStorage';
 import { arena } from '../arenaStorage';
@@ -96,6 +97,9 @@ export class BattleScene extends BaseScene {
   /** Emotes und Schnellchat (rein kosmetisch) */
   private chat!: ChatSession;
   private chatUi: ChatUi | null = null;
+  private chatBubbles: ChatBubbles | null = null;
+  /** Ereignisse seit dem letzten Bild (nur für die Bot-Reaktionen gelesen) */
+  private chatEvents: MatchEvent[] = [];
   private topBar = TOP_BAR;
   /** Intro vor Arena-/Turnier-Matches (solange sichtbar, läuft das Match nicht) */
   private introLayer: Phaser.GameObjects.Container | null = null;
@@ -558,6 +562,25 @@ export class BattleScene extends BaseScene {
       onOpen: () => this.deselect(),
     });
     this.chatUi.setShown(cs.showButton);
+    this.chatBubbles = new ChatBubbles(this, this.chat, this.fx, DEPTH_UI + 10, !!this.actx);
+  }
+
+  /** Chat pro Bild: Bot-Reaktionen aus den Ereignissen, dann Blasen zeichnen. */
+  private updateChat(): void {
+    const t = this.chatNow();
+    if (!this.ended && !this.halted) {
+      const m = this.match;
+      this.chat.update(t, this.chatEvents, {
+        time: m.time,
+        mana: [m.players[0].mana.value, m.players[1].mana.value],
+        towerTeam: (id) => {
+          const e = m.get(id);
+          return e && e.kind === 'tower' ? e.team : null;
+        },
+      });
+    }
+    this.chatEvents.length = 0;
+    this.chatBubbles?.update(t);
   }
 
   /** Uhr des Chats (Sekunden, läuft auch in der Pause weiter). */
@@ -807,6 +830,7 @@ export class BattleScene extends BaseScene {
         const ev = this.match.drainEvents();
         this.bot?.onEvents(ev);
         this.handleEvents(ev);
+        for (const e of ev) this.chatEvents.push(e);
         this.acc -= LOGIC_DT;
         steps++;
         if (this.match.result) break;
@@ -814,6 +838,7 @@ export class BattleScene extends BaseScene {
     }
     this.render(delta / 1000);
     this.chatUi?.update();
+    this.updateChat();
     if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
     if (this.match.result && !this.ended) this.finish();
   }
@@ -1215,6 +1240,8 @@ export class BattleScene extends BaseScene {
     this.chatUi?.setShown(false);
     this.deselect();
     const r = this.match.result!;
+    // Bot sagt am Ende meist "Good Game" oder "Well Played" (rein kosmetisch)
+    this.chat.end(r.winner, this.chatNow());
     if (this.actx) return this.finishArena();
     const save = loadSave();
     let newRecord = false;

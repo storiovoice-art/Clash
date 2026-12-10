@@ -6,6 +6,7 @@ import { M } from '../art';
 import { confirmDialog, flash, inputBlocker, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented, slider, toggle } from '../menuUi';
 import { applyVolumes, playSound } from '../sound';
 import { arena } from '../arenaStorage';
+import { chatSettings, updateChatSettings } from '../chatStorage';
 import { loadSave, persist, resetProgress, resetStats, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
 import { H, W } from '../ui';
 
@@ -145,6 +146,20 @@ export class SettingsScene extends MenuBase {
       ry += ROW;
       label(ry, 'FPS-Anzeige');
       toggle(this, ctrlX - 46, ry, st.showFps, (v) => commit((s) => (s.showFps = v)));
+      return ry + 30 - top;
+    });
+
+    section('Emotes und Chat', (top) => {
+      const cs = chatSettings();
+      let ry = top + 26;
+      label(ry, 'Emotes und Nachrichten des Gegners anzeigen');
+      toggle(this, ctrlX - 46, ry, cs.showOpponent, (v) => updateChatSettings((c) => (c.showOpponent = v)));
+      ry += ROW;
+      label(ry, 'Bot-Reaktionen');
+      toggle(this, ctrlX - 46, ry, cs.botReactions, (v) => updateChatSettings((c) => (c.botReactions = v)));
+      ry += ROW;
+      label(ry, 'Chat-Button im Match anzeigen');
+      toggle(this, ctrlX - 46, ry, cs.showButton, (v) => updateChatSettings((c) => (c.showButton = v)));
       return ry + 30 - top;
     });
 

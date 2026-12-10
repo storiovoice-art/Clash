@@ -33,12 +33,31 @@ export interface PersonalityDef {
   endLoss: string[];
 }
 
+export interface BubbleAnchor {
+  x: number;
+  y: number;
+  tip: [number, number];
+}
+
 export interface ChatConfig {
   /** Abklingzeit zwischen zwei Sendungen (s) */
   cooldown: number;
   /** höchstens max Sendungen in window Sekunden */
   burst: { max: number; window: number };
-  bubble: { duration: number; popIn: number; fadeOut: number; alpha: number };
+  bubble: {
+    duration: number;
+    popIn: number;
+    fadeOut: number;
+    alpha: number;
+    w: number;
+    h: number;
+    emotePx: number;
+    textSize: number;
+    /** Mitte der Blase und Spitze des Zeigers (Spieler unten links, Gegner oben rechts, im Arenenmodus am Namensschild) */
+    player: BubbleAnchor;
+    opponent: BubbleAnchor;
+    opponentArena: BubbleAnchor;
+  };
   button: { size: number; x: number; y: number };
   emoteFrames: number;
   emoteCellPx: number;
