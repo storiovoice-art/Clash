@@ -145,6 +145,17 @@ export interface SurvivalDef {
   bossCard: string;
 }
 
+export interface PlacementZoneDef {
+  enabled: boolean;
+  /** Tiefe der Zone ab Flussrand in die gegnerische Hälfte (Felder) */
+  depthFromRiver: number;
+  /** Mindestabstand zum gegnerischen Thronturm */
+  throneKeepOut: number;
+  buildingsAllowed: boolean;
+  /** Chance je Angriff, die Zone zu nutzen (Bot) */
+  botUseChance: Record<Difficulty, number>;
+}
+
 export interface Balance {
   arena: {
     width: number;
@@ -154,6 +165,8 @@ export interface Balance {
     bridges: BridgeDef[];
     placementMargin: number;
   };
+  /** Erweiterte Platzierungszone nach gefallenem Wachturm */
+  placementZone: PlacementZoneDef;
   towers: {
     guard: TowerDef & { positions: Vec[] };
     throne: TowerDef & { position: Vec; activatesWhenDamaged: boolean };

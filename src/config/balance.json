@@ -77,7 +77,8 @@
     "enabled": true,
     "depthFromRiver": 9.1,
     "throneKeepOut": 3.6,
-    "buildingsAllowed": true
+    "buildingsAllowed": true,
+    "botUseChance": { "easy": 0.1, "medium": 0.45, "hard": 0.7 }
   },
   "defaultDeck": [
     "skelett",

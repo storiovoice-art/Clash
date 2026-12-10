@@ -304,6 +304,19 @@ export class Bot {
     if (this.push && this.profile.supportPushes && m.time < this.push.until) this.support();
   }
 
+  /** Darf der Bot auf dieser Bahn in die erweiterte Zone und entscheidet er sich diesmal dafür? */
+  private useZone(lane: 0 | 1): boolean {
+    const m = this.match;
+    if (!m.zoneLanes[this.team][lane] || !m.zonesEnabled) return false;
+    const chance = m.config.balance.placementZone?.botUseChance?.[this.difficulty] ?? 0;
+    return this.rng.chance(chance);
+  }
+
+  /** Lokale Wunschposition in der Zone: knapp hinter dem Fluss auf der Gegnerseite. */
+  private zoneSpot(lane: 0 | 1, depth = 2.5): Vec {
+    return { x: this.laneX(lane), y: this.match.arena.riverTop - depth };
+  }
+
   private noisy(p: Vec): Vec {
     const n = this.profile.placementNoise;
     return { x: p.x + this.rng.range(-n, n), y: p.y + this.rng.range(-n * 0.6, n * 0.6) };
@@ -549,6 +562,9 @@ export class Bot {
     if (this.tactics.sloppyAttack && this.rng.chance(this.profile.mistakeChance)) {
       pick = this.rng.pick(options);
       lp = { x: this.rng.range(1, a.width - 1), y: this.rng.range(a.riverBottom + 1, a.height - 1) };
+    } else if (this.useZone(lane)) {
+      // Wachturm dieser Bahn ist gefallen: direkt auf der Gegnerseite ansetzen
+      lp = this.zoneSpot(lane, units[pick.card.unit!].range >= 6 ? 1.5 : 3);
     }
     const ok = this.playLocal(pick.index, pick.card, lp);
     if (ok) this.push = { lane, until: this.match.time + 14 };
@@ -605,7 +621,9 @@ export class Bot {
       .sort((x, y) => y.s - x.s);
     const best = scored[0];
     if (best.s < 2) return false;
-    const y = lead.y < a.riverBottom ? a.riverBottom + 1 : Math.min(a.height - 2, lead.y + 2.5);
+    let y = lead.y < a.riverBottom ? a.riverBottom + 1 : Math.min(a.height - 2, lead.y + 2.5);
+    // Vorstoß auf der Gegnerseite: Unterstützung direkt hinter den Anführer in die freigeschaltete Zone
+    if (lead.y < a.riverTop && this.useZone(push.lane)) y = Math.min(a.riverTop - 1, lead.y + 2.5);
     const ok = this.playLocal(best.o.index, best.o.card, { x: this.laneX(push.lane), y });
     return ok;
   }

@@ -133,6 +133,7 @@ export class BattleScene extends BaseScene {
   private spellMarkers: { img: Phaser.GameObjects.Image; until: number }[] = [];
   private bars!: Phaser.GameObjects.Graphics;
   private overlay!: Phaser.GameObjects.Graphics;
+  private zoneFlash: { g: Phaser.GameObjects.Graphics; t: number } | null = null;
   private ghost!: Phaser.GameObjects.Image;
   private ghostRing!: Phaser.GameObjects.Graphics;
 
@@ -167,6 +168,7 @@ export class BattleScene extends BaseScene {
 
   create(data: BattleData): void {
     this.setupCamera();
+    this.zoneFlash = null;
     // Menü-Hintergrund läuft im Match nicht mit
     if (this.scene.isActive('Background') || this.scene.isPaused('Background')) this.scene.stop('Background');
     setPageBackground('battle');
@@ -747,12 +749,71 @@ export class BattleScene extends BaseScene {
       return;
     }
     const r = a.placementRect(0);
+    const zones = this.match.zoneAllowsCard(card) ? this.match.zoneRects(0) : [];
+    // Gesperrt: Gegnerhälfte und Fluss, außer freigeschalteten Zonen
     this.overlay.fillStyle(0xd02020, 0.22);
-    this.overlay.fillRect(this.sx(0), this.sy(0), a.width * T, r.y0 * T);
+    for (const lane of [0, 1] as const) {
+      const cx0 = lane === 0 ? 0 : a.width / 2;
+      const cw = a.width / 2;
+      const z = zones.find((q) => q.lane === lane);
+      if (!z) {
+        this.overlay.fillRect(this.sx(cx0), this.sy(0), cw * T, r.y0 * T);
+        continue;
+      }
+      this.overlay.fillRect(this.sx(cx0), this.sy(0), cw * T, z.y0 * T);
+      this.overlay.fillRect(this.sx(cx0), this.sy(z.y1), cw * T, (r.y0 - z.y1) * T);
+    }
     this.overlay.fillStyle(0x60ff80, 0.1);
     this.overlay.fillRect(this.sx(r.x0), this.sy(r.y0), (r.x1 - r.x0) * T, (r.y1 - r.y0) * T);
     this.overlay.lineStyle(3, 0x80ff9a, 0.7);
     this.overlay.strokeRect(this.sx(r.x0), this.sy(r.y0), (r.x1 - r.x0) * T, (r.y1 - r.y0) * T);
+    if (zones.length) this.drawZones(this.overlay, zones, 0x60ff80, 0.12, 0x80ff9a, 0.7);
+  }
+
+  /** Zeichnet freigeschaltete Zonen samt Sperrbereichen (Thron und stehende Türme). */
+  private drawZones(g: Phaser.GameObjects.Graphics, zones: { x0: number; x1: number; y0: number; y1: number }[], fill: number, fillA: number, line: number, lineA: number): void {
+    const T = this.T;
+    const b = this.match.config.balance;
+    for (const z of zones) {
+      g.fillStyle(fill, fillA);
+      g.fillRect(this.sx(z.x0), this.sy(z.y0), (z.x1 - z.x0) * T, (z.y1 - z.y0) * T);
+      g.lineStyle(3, line, lineA);
+      g.strokeRect(this.sx(z.x0), this.sy(z.y0), (z.x1 - z.x0) * T, (z.y1 - z.y0) * T);
+    }
+    // Sperrbereich um den gegnerischen Thron (oben) und stehende Türme
+    const th = b.towers.throne.position;
+    g.fillStyle(0xd02020, 0.3);
+    g.fillCircle(this.sx(th.x), this.sy(this.match.arena.mirrorY(th.y)), b.placementZone.throneKeepOut * T);
+    for (const t of this.match.entities) {
+      if (t.kind !== 'tower' || !t.alive || t.team === 0) continue;
+      g.fillCircle(this.sx(t.x), this.sy(t.y), (t.radius + 0.35) * T);
+    }
+  }
+
+  /** Kurzes Aufleuchten einer neuen Zone (blockiert das Spiel nicht). */
+  private flashZone(lane: 0 | 1): void {
+    const z = this.match.zoneRects(0).filter((q) => q.lane === lane);
+    if (!z.length) return;
+    this.zoneFlash?.g.destroy();
+    const g = this.add.graphics().setDepth(49);
+    this.drawZones(g, z, 0xffd36a, 0.28, 0xffe9a0, 0.95);
+    g.setAlpha(0);
+    this.zoneFlash = { g, t: this.time.now };
+  }
+
+  /** Ein-, Halte- und Ausblenden des Zonen-Aufleuchtens (ca. 1,5 s). */
+  private updateZoneFlash(): void {
+    const f = this.zoneFlash;
+    if (!f) return;
+    const t = (this.time.now - f.t) / 1000;
+    const a = t < 0.25 ? t / 0.25 : t < 1.25 ? 1 : 1 - (t - 1.25) / 0.25;
+    if (a <= 0 && t > 1) {
+      f.g.destroy();
+      this.zoneFlash = null;
+      return;
+    }
+    // sanftes Pulsieren während des Haltens
+    f.g.setAlpha(Math.max(0, a) * (0.85 + 0.15 * Math.sin(t * 12)));
   }
 
   private updateGhost(px: number, py: number): void {
@@ -887,6 +948,7 @@ export class BattleScene extends BaseScene {
       }
     }
     this.render(delta / 1000);
+    this.updateZoneFlash();
     this.chatUi?.update();
     this.updateChat();
     if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
@@ -920,6 +982,14 @@ export class BattleScene extends BaseScene {
           if (this.fx !== 'low') this.cameras.main.shake(220, this.fx === 'high' ? 0.006 : 0.003);
           for (let i = 0, n = this.fx === 'high' ? 6 : this.fx === 'medium' ? 3 : 1; i < n; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
           if (this.mode !== 'survival') this.toast(ev.team === 0 ? 'Dein Turm ist gefallen!' : 'Turm zerstört!');
+          break;
+        }
+        case 'zoneUnlocked': {
+          if (ev.team !== 0) break;
+          this.toast('Turm zerstört!\nNeue Platzierungszone!');
+          this.flashZone(ev.lane);
+          // Vorschau sofort mit der neuen Fläche aktualisieren
+          if (this.selected !== null) this.drawPlacementOverlay();
           break;
         }
         case 'spellCast': {

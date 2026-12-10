@@ -53,6 +53,8 @@ export type MatchEvent =
   | { type: 'emerge'; id: number; x: number; y: number }
   | { type: 'clone'; id: number; sourceId: number }
   | { type: 'towerDestroyed'; team: Team; role: TowerRole; x: number; y: number }
+  /** team darf ab jetzt auf der Bahnhälfte lane der Gegnerseite platzieren */
+  | { type: 'zoneUnlocked'; team: Team; lane: 0 | 1 }
   | { type: 'cardPlayed'; team: Team; cardId: string; cost: number; x: number; y: number }
   | { type: 'overtime' }
   | { type: 'waveStart'; wave: number }
@@ -139,6 +141,11 @@ export class Match {
   /** Kartenlevel je Team */
   readonly levels: [CardLevels, CardLevels];
   readonly waveLevels: boolean;
+  /** Freigeschaltete Bahnhälften der Gegnerseite je Team (erweiterte Platzierungszone) */
+  readonly zoneLanes: [[boolean, boolean], [boolean, boolean]] = [
+    [false, false],
+    [false, false],
+  ];
   private nextId = 1;
 
   constructor(opts: MatchOptions) {
@@ -353,9 +360,9 @@ export class Match {
     return { ok: true };
   }
 
-  /** Platzierungsregel der Karte inklusive Türmen (Koboldfass/Gräber nicht auf Türmen). */
+  /** Platzierungsregel der Karte inklusive Türmen (Koboldfass/Gräber nicht auf Türmen) und erweiterter Zone. */
   isValidPlacement(team: Team, card: CardDef, x: number, y: number): boolean {
-    if (!this.arena.isValidPlacement(team, card, x, y)) return false;
+    if (!this.arena.isValidPlacement(team, card, x, y)) return this.inPlacementZone(team, card, x, y);
     if (placementOf(card) === 'anywhere') {
       for (const t of this.entities) {
         if (t.kind !== 'tower' || !t.alive) continue;
@@ -365,10 +372,84 @@ export class Match {
     return true;
   }
 
+  /** Gilt die erweiterte Platzierungszone in diesem Match (beide Seiten haben Türme)? */
+  get zonesEnabled(): boolean {
+    const z = this.config.balance.placementZone;
+    return !!z?.enabled && this.mode !== 'survival' && this.towers(0).length > 0 && this.towers(1).length > 0;
+  }
+
+  /** Darf diese Karte (Einheit/Gebäude mit Regel 'own') in eine freigeschaltete Zone? */
+  zoneAllowsCard(card: CardDef): boolean {
+    if (placementOf(card) !== 'own') return false;
+    return card.type !== 'building' || this.config.balance.placementZone.buildingsAllowed;
+  }
+
+  /** Rechtecke der freigeschalteten Zonen von team (globale Koordinaten). */
+  zoneRects(team: Team): { lane: 0 | 1; x0: number; x1: number; y0: number; y1: number }[] {
+    if (!this.zonesEnabled) return [];
+    const out: { lane: 0 | 1; x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (const lane of [0, 1] as const) if (this.zoneLanes[team][lane]) out.push({ lane, ...this.zoneRect(team, lane) });
+    return out;
+  }
+
+  /** Geometrie einer Zone: Bahnhälfte der Gegnerseite vom Fluss bis depthFromRiver tief. */
+  zoneRect(team: Team, lane: 0 | 1): { x0: number; x1: number; y0: number; y1: number } {
+    const a = this.arena;
+    const m = a.margin;
+    const depth = this.config.balance.placementZone.depthFromRiver;
+    const x0 = lane === 0 ? m : a.width / 2;
+    const x1 = lane === 0 ? a.width / 2 : a.width - m;
+    // lokal (eigene Seite unten): Zone liegt oberhalb des Flusses
+    const ly0 = a.riverTop - depth;
+    const ly1 = a.riverTop - m;
+    if (team === 0) return { x0, x1, y0: ly0, y1: ly1 };
+    return { x0, x1, y0: a.mirrorY(ly1), y1: a.mirrorY(ly0) };
+  }
+
+  /** Mittelpunkt des gegnerischen Thronturms (für den Sperrbereich). */
+  private enemyThronePos(team: Team): Vec {
+    const p = this.config.balance.towers.throne.position;
+    // Thron von Team 1 liegt gespiegelt oben
+    return team === 0 ? { x: p.x, y: this.arena.mirrorY(p.y) } : { x: p.x, y: p.y };
+  }
+
+  /** Liegt der Punkt in einer freigeschalteten Zone von team (inklusive Sperrbereichen)? */
+  inPlacementZone(team: Team, card: CardDef, x: number, y: number): boolean {
+    if (!this.zoneAllowsCard(card)) return false;
+    const rects = this.zoneRects(team);
+    if (!rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)) return false;
+    if (this.arena.inRiver(x, y)) return false;
+    const th = this.enemyThronePos(team);
+    if (Math.hypot(th.x - x, th.y - y) < this.config.balance.placementZone.throneKeepOut) return false;
+    for (const t of this.entities) {
+      if (t.kind !== 'tower' || !t.alive) continue;
+      if (Math.hypot(t.x - x, t.y - y) < t.radius + 0.35) return false;
+    }
+    return true;
+  }
+
   /** Klemmt eine Wunschposition auf eine gültige Stelle (für Bot und Wellen). */
   clampPlacement(team: Team, card: CardDef, p: Vec): Vec {
     const q = this.arena.clampPlacement(team, card, p);
-    if (placementOf(card) !== 'anywhere') return q;
+    const rule = placementOf(card);
+    if (rule === 'own') {
+      // Freigeschaltete Zone: die nächstgelegene gültige Stelle in eigener Hälfte oder Zone wählen
+      let best = q;
+      let bestD = Math.hypot(q.x - p.x, q.y - p.y);
+      if (bestD > 1e-6 && this.zoneAllowsCard(card)) {
+        for (const r of this.zoneRects(team)) {
+          const z = this.clampIntoZone(team, r, p);
+          if (!z || !this.inPlacementZone(team, card, z.x, z.y)) continue;
+          const d = Math.hypot(z.x - p.x, z.y - p.y);
+          if (d < bestD) {
+            best = z;
+            bestD = d;
+          }
+        }
+      }
+      return best;
+    }
+    if (rule !== 'anywhere') return q;
     for (const t of this.entities) {
       if (t.kind !== 'tower' || !t.alive) continue;
       const dx = q.x - t.x;
@@ -383,6 +464,30 @@ export class Match {
       }
     }
     return this.arena.clampPlacement(team, card, q);
+  }
+
+  /** Punkt ins Zonen-Rechteck klemmen und aus Thron- und Turmbereich schieben. */
+  private clampIntoZone(team: Team, r: { x0: number; x1: number; y0: number; y1: number }, p: Vec): Vec | null {
+    const cl = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const q = { x: cl(p.x, r.x0, r.x1), y: cl(p.y, r.y0, r.y1) };
+    const keep = this.config.balance.placementZone.throneKeepOut + 0.05;
+    const blockers: { x: number; y: number; r: number }[] = [{ ...this.enemyThronePos(team), r: keep }];
+    for (const t of this.entities) if (t.kind === 'tower' && t.alive) blockers.push({ x: t.x, y: t.y, r: t.radius + 0.45 });
+    for (let pass = 0; pass < 3; pass++) {
+      for (const b of blockers) {
+        const dx = q.x - b.x;
+        const dy = q.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= b.r) continue;
+        // Richtung Fluss bzw. weg vom Hindernis schieben
+        const towardRiver = team === 0 ? 1 : -1;
+        const nx = d > 1e-3 ? dx / d : 0;
+        const ny = d > 1e-3 ? dy / d : towardRiver;
+        q.x = cl(b.x + nx * b.r, r.x0, r.x1);
+        q.y = cl(b.y + ny * b.r, r.y0, r.y1);
+      }
+    }
+    return q;
   }
 
   playCard(team: Team, handIndex: number, x: number, y: number): PlayResult {
@@ -685,6 +790,10 @@ export class Match {
     this.events.push({ type: 'towerDestroyed', team: tower.team, role: tower.towerRole!, x: tower.x, y: tower.y });
     if (tower.towerRole === 'guard') {
       for (const t of this.entities) if (t.team === tower.team && t.towerRole === 'throne') t.active = true;
+      if (this.zonesEnabled && !this.zoneLanes[attacker][tower.lane]) {
+        this.zoneLanes[attacker][tower.lane] = true;
+        this.events.push({ type: 'zoneUnlocked', team: attacker, lane: tower.lane });
+      }
     }
     if (tower.towerRole === 'throne') {
       // Thronturm gefallen: sofortiger Sieg, alle Türme zählen als zerstört.

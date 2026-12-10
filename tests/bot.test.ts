@@ -39,7 +39,7 @@ describe('Bot', () => {
     }
   });
 
-  it('platziert Truppen nur auf seiner Hälfte', () => {
+  it('platziert Truppen nur auf seiner Hälfte (oder in freigeschalteter Zone)', () => {
     const m = newMatch('duel', 11);
     const bot = new Bot(m, 1, 'easy', 5);
     const dt = 1 / 30;
@@ -47,9 +47,11 @@ describe('Bot', () => {
       bot.update(dt);
       m.step(dt);
       for (const ev of m.drainEvents()) {
-        // Ausnahme laut Platzierungsregeln: Koboldfass und Gräber dürfen überall hin
+        // Ausnahme laut Platzierungsregeln: Koboldfass und Gräber dürfen überall hin,
+        // nach gefallenem Wachturm auch die erweiterte Zone
         if (ev.type === 'cardPlayed' && ev.team === 1 && placementOf(m.card(ev.cardId)) === 'own') {
-          expect(ev.y).toBeLessThanOrEqual(m.arena.riverTop);
+          if (ev.y > m.arena.riverTop) expect(m.zoneLanes[1][m.arena.laneOf(ev.x)]).toBe(true);
+          else expect(ev.y).toBeLessThanOrEqual(m.arena.riverTop);
         }
       }
     }
