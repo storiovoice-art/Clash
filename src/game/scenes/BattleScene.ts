@@ -4,9 +4,10 @@ import type { Entity } from '../../logic/combat';
 import { Match, type MatchEvent } from '../../logic/match';
 import type { Difficulty, ModeId } from '../../logic/types';
 import { createCardView, type CardView } from '../cardView';
-import { vibrate } from '../native';
+import { setPageBackground } from '../menuUi';
+import { keepScreenOn, vibrate } from '../native';
 import { playSound, unlockAudio } from '../sound';
-import { loadSave, persist } from '../storage';
+import { loadSave, persist, type EffectsQuality } from '../storage';
 import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
 import type { ResultData } from './ResultScene';
 
@@ -85,6 +86,14 @@ export class BattleScene extends BaseScene {
   private pauseLayer: Phaser.GameObjects.Container | null = null;
 
   private selected: number | null = null;
+  // Darstellungs-Einstellungen (nur Anzeige und Eingabe, keine Spiellogik)
+  private allowDrag = true;
+  private allowTap = true;
+  private hpAlways = true;
+  private fx: EffectsQuality = 'high';
+  private dmgNumbers = false;
+  private dmgPool: { t: Phaser.GameObjects.Text; life: number }[] = [];
+  private dmgNext = 0;
   private dragging = false;
   private dragStart = { x: 0, y: 0 };
   private reselect = false;
@@ -96,6 +105,20 @@ export class BattleScene extends BaseScene {
 
   create(data: BattleData): void {
     this.setupCamera();
+    // Menü-Hintergrund läuft im Match nicht mit
+    if (this.scene.isActive('Background') || this.scene.isPaused('Background')) this.scene.stop('Background');
+    setPageBackground('battle');
+    this.cameras.main.fadeIn(240, 4, 5, 14);
+    const prefs = loadSave().settings;
+    this.allowDrag = prefs.controls !== 'tap';
+    this.allowTap = prefs.controls !== 'drag';
+    this.hpAlways = prefs.hpBars === 'always';
+    this.fx = prefs.effects;
+    this.dmgNumbers = prefs.damageNumbers;
+    this.dmgPool = [];
+    this.dmgNext = 0;
+    keepScreenOn(prefs.keepScreenOn);
+    this.events.once('shutdown', () => keepScreenOn(false));
     this.mode = data.mode ?? 'duel';
     this.difficulty = data.difficulty ?? 'medium';
     const save = loadSave();
@@ -301,6 +324,9 @@ export class BattleScene extends BaseScene {
         } else if (this.reselect && Math.hypot(wp.x - this.dragStart.x, wp.y - this.dragStart.y) < 20) {
           // Gewählte Karte erneut angetippt: Auswahl aufheben.
           this.deselect();
+        } else if (!this.allowTap) {
+          // Nur Ziehen: außerhalb des Feldes losgelassen = abbrechen.
+          this.deselect();
         } else {
           // Nur angetippt: Karte bleibt gewählt, nächstes Tippen aufs Feld spielt sie aus.
           this.ghost.setVisible(false);
@@ -312,7 +338,7 @@ export class BattleScene extends BaseScene {
       unlockAudio();
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
       if (this.paused || this.ended) return;
-      if (!this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > TOP_BAR) {
+      if (this.allowTap && !this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > TOP_BAR) {
         this.tryPlay(this.selected, wp.x, wp.y);
       }
     });
@@ -321,6 +347,15 @@ export class BattleScene extends BaseScene {
   private onCardDown(i: number, ptr: Phaser.Input.Pointer): void {
     if (this.paused || this.ended) return;
     const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
+    if (!this.allowDrag) {
+      // Nur Tippen: Karte an-/abwählen, dann aufs Feld tippen.
+      if (this.selected === i) return this.deselect();
+      this.selected = i;
+      this.dragging = false;
+      playSound('click');
+      this.refreshHandHighlight();
+      return;
+    }
     this.reselect = this.selected === i;
     this.selected = i;
     this.dragging = true;
@@ -483,6 +518,7 @@ export class BattleScene extends BaseScene {
       }
     }
     this.render();
+    if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
     if (this.match.result && !this.ended) this.finish();
   }
 
@@ -491,12 +527,14 @@ export class BattleScene extends BaseScene {
       switch (ev.type) {
         case 'hit': {
           const tv = this.towerViews.get(ev.id);
+          const sparkMul = this.fx === 'high' ? 1 : this.fx === 'medium' ? 0.5 : 0;
           if (tv) {
             playSound('hit');
-            if (Math.random() < 0.5) this.spark(ev.x, ev.y, 0xfff0c0);
-          } else if (Math.random() < 0.25) {
+            if (Math.random() < 0.5 * sparkMul) this.spark(ev.x, ev.y, 0xfff0c0);
+          } else if (Math.random() < 0.25 * sparkMul) {
             this.spark(ev.x, ev.y, 0xffffff);
           }
+          if (this.dmgNumbers) this.damageNumber(ev.x, ev.y, ev.amount, !!tv);
           break;
         }
         case 'death': {
@@ -508,8 +546,8 @@ export class BattleScene extends BaseScene {
         case 'towerDestroyed': {
           playSound('tower');
           vibrate('heavy');
-          this.cameras.main.shake(220, 0.006);
-          for (let i = 0; i < 6; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
+          if (this.fx !== 'low') this.cameras.main.shake(220, this.fx === 'high' ? 0.006 : 0.003);
+          for (let i = 0, n = this.fx === 'high' ? 6 : this.fx === 'medium' ? 3 : 1; i < n; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
           if (this.mode !== 'survival') this.toast(ev.team === 0 ? 'Dein Turm ist gefallen!' : 'Turm zerstört!');
           break;
         }
@@ -533,7 +571,7 @@ export class BattleScene extends BaseScene {
         }
         case 'spellHit': {
           playSound('spell');
-          this.cameras.main.shake(120, 0.004);
+          if (this.fx !== 'low') this.cameras.main.shake(120, this.fx === 'high' ? 0.004 : 0.002);
           const f = this.fxPool.get('fx_circle');
           const d = ev.radius * 2 * this.T;
           f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(0xff8020).setAlpha(0.85).setDepth(4400);
@@ -570,6 +608,40 @@ export class BattleScene extends BaseScene {
     }
   }
 
+  /** Schadenszahl über dem Ziel (Objekte werden wiederverwendet). */
+  private damageNumber(x: number, y: number, amount: number, tower: boolean): void {
+    const n = Math.round(amount);
+    if (n <= 0) return;
+    let d = this.dmgPool[this.dmgNext];
+    if (!d) {
+      const t = txt(this, 0, 0, '', 18, '#ffffff', { stroke: true }).setDepth(5500);
+      d = { t, life: 0 };
+      this.dmgPool[this.dmgNext] = d;
+    }
+    this.dmgNext = (this.dmgNext + 1) % 24;
+    d.life = 0.7;
+    d.t
+      .setText(String(n))
+      .setColor(tower ? '#ffd877' : '#ffffff')
+      .setPosition(this.sx(x) + (Math.random() - 0.5) * 16, this.sy(y) - this.T * 0.6)
+      .setAlpha(1)
+      .setVisible(true);
+  }
+
+  private updateDamageNumbers(dt: number): void {
+    const step = this.paused ? 0 : Math.min(dt, 0.1);
+    for (const d of this.dmgPool) {
+      if (d.life <= 0) continue;
+      d.life -= step;
+      if (d.life <= 0) {
+        d.t.setVisible(false);
+        continue;
+      }
+      d.t.y -= step * 40;
+      d.t.setAlpha(Math.min(1, d.life / 0.35));
+    }
+  }
+
   private spark(x: number, y: number, tint: number): void {
     const s = this.fxPool.get('fx_star');
     s.setPosition(this.sx(x) + (Math.random() - 0.5) * 10, this.sy(y) + (Math.random() - 0.5) * 10)
@@ -584,6 +656,7 @@ export class BattleScene extends BaseScene {
     const d = this.T * 0.8 * scale;
     p.setPosition(this.sx(x), this.sy(y) - (flying ? this.T * 0.5 : 0)).setDisplaySize(d, d).setTint(tint).setAlpha(0.8).setDepth(4200);
     this.tweens.add({ targets: p, displayWidth: d * 2.2, displayHeight: d * 2.2, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(p) });
+    if (this.fx === 'low') return;
     const sk = this.fxPool.get('icon_skull');
     sk.setPosition(this.sx(x), this.sy(y)).setDisplaySize(this.T * 0.7 * scale, this.T * 0.7 * scale).setAlpha(0.9).setDepth(4210);
     this.tweens.add({ targets: sk, y: sk.y - this.T, alpha: 0, duration: 600, onComplete: () => this.fxPool.release(sk) });
@@ -633,9 +706,10 @@ export class BattleScene extends BaseScene {
         scale *= 0.85 + 0.15 * Math.sin(m.time * 12);
       } else v.img.setAlpha(1);
       v.img.setDisplaySize(v.size * scale, v.size * scale);
-      if (m.time - e.lastHitAt < 0.08) v.img.setTintFill(0xffffff);
+      if (this.fx !== 'low' && m.time - e.lastHitAt < 0.08) v.img.setTintFill(0xffffff);
       else v.img.clearTint();
       // Lebensbalken
+      if (!this.hpAlways && e.hp >= e.maxHp) continue;
       const bw = Math.max(24, v.size * 0.8);
       const by = y - v.size / 2 - 7;
       const frac = Math.max(0, e.hp / e.maxHp);
@@ -703,16 +777,18 @@ export class BattleScene extends BaseScene {
       }
       return;
     }
-    if (this.match.time - e.lastHitAt < 0.07) tv.img.setTintFill(0xffffff);
+    if (this.fx !== 'low' && this.match.time - e.lastHitAt < 0.07) tv.img.setTintFill(0xffffff);
     else if (!e.active) tv.img.setTint(0xb0b0b0);
     else tv.img.clearTint();
     const x = this.sx(e.x);
     const by = e.team === 0 ? this.sy(e.y) - tv.size / 2 - 8 : this.sy(e.y) + tv.size / 2 + 2;
     const bw = tv.size * 0.9;
-    this.bars.fillStyle(0x000000, 0.75);
-    this.bars.fillRect(x - bw / 2 - 2, by - 2, bw + 4, 10);
-    this.bars.fillStyle(e.team === 0 ? 0x5aa8ff : 0xff5a4a, 1);
-    this.bars.fillRect(x - bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), 6);
+    if (this.hpAlways || e.hp < e.maxHp) {
+      this.bars.fillStyle(0x000000, 0.75);
+      this.bars.fillRect(x - bw / 2 - 2, by - 2, bw + 4, 10);
+      this.bars.fillStyle(e.team === 0 ? 0x5aa8ff : 0xff5a4a, 1);
+      this.bars.fillRect(x - bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), 6);
+    }
     const hp = Math.ceil(e.hp);
     if (hp !== tv.lastHp) {
       tv.lastHp = hp;

@@ -23,6 +23,13 @@ Da alle Builds mit demselben Debug-Schlüssel signiert sind, lassen sich neue Ve
 
 Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und kennt deine Hand nicht).
 
+## Menüs und Einstellungen
+
+* **Ladescreen** mit echtem Ladefortschritt und wechselnden Spieltipps. Die Tipps stehen in `src/config/tips.json` – einfach weitere Zeilen in die Liste `tips` schreiben.
+* **Hauptmenü** mit animierter Nachtszene (Burg, Mond, Nebel, Fledermäuse, Glühwürmchen). Die Animationen laufen nur im Menü und stoppen im Match.
+* Menüpunkte: Spielen, Deck, Kartensammlung, Statistiken, Einstellungen, Info.
+* **Einstellungen:** Musik- und Effekt-Lautstärke, Vibration, Standard-Schwierigkeit, Kartensteuerung (Ziehen/Tippen/beides), Lebensbalken (immer/bei Schaden), Schadenszahlen, Bildschirm bleibt im Match an, Effekte-Qualität (Niedrig/Mittel/Hoch), FPS-Anzeige, Statistiken bzw. Fortschritt zurücksetzen. Alles wird lokal gespeichert; die Standardwerte entsprechen dem Verhalten von Version 0.1.
+
 ## Balancing – alles in zwei Dateien
 
 * `src/config/cards.json` – alle Karten und Einheiten (Kosten, Leben, Schaden, Angriffstempo, Reichweite, Lauftempo, Zieltyp, Flug, Flächenschaden, Todes-Spawn …).
@@ -46,5 +53,6 @@ node scripts/make-icons.cjs   # App-Icon/Splash aus scripts/icon.svg neu erzeuge
 
 * `src/logic/` – reine Spiellogik ohne Grafik (Match, Kampf, Zielwahl, Mana, Deck, Bot, Wellen). Vollständig mit Vitest getestet.
 * `src/game/` – Darstellung mit Phaser 3 (Szenen, Symbole, Sound per WebAudio, Speichern in `localStorage`).
+  `art.ts` zeichnet Logo, Nachtszene, Menü-Symbole und Schaltflächen per Canvas; `menuUi.ts` enthält die Menü-Bausteine (Schaltflächen, Regler, Schalter, Scrollbereich, Dialog, Übergänge).
 * `android/` – Capacitor-Android-Projekt (Paket-ID `de.knochenkrone.arena`, Hochformat, Vollbild).
 * `.github/workflows/android.yml` – Tests + APK-Build bei jedem Push.

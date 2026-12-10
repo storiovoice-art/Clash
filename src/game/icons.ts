@@ -237,25 +237,34 @@ function hexToInt(hex: string): number {
   return parseInt(hex.replace('#', ''), 16) || 0x888888;
 }
 
-/** Erzeugt alle Texturen: Karten-Symbole, Einheiten pro Team, Türme, Geschosse, Effekte. */
+/** Erzeugt alle Texturen auf einmal (Karten-Symbole, Einheiten, Türme, Geschosse, Effekte). */
 export function generateTextures(scene: Phaser.Scene): void {
+  for (const t of textureTasks(scene)) t();
+}
+
+/** Dieselben Texturen als einzelne Arbeitsschritte – für einen echten Ladebalken. */
+export function textureTasks(scene: Phaser.Scene): (() => void)[] {
   const cfg = getConfig();
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
   const S = ICON_SIZE;
+  const tasks: (() => void)[] = [];
+  let gfx: Phaser.GameObjects.Graphics | null = null;
+  const getG = () => (gfx ??= scene.make.graphics({ x: 0, y: 0 }, false));
 
   // Karten-Symbole
   const icons = new Set<string>();
   for (const c of cfg.cards) icons.add(c.icon);
   for (const u of Object.values(cfg.units)) icons.add(u.icon);
-  for (const icon of icons) {
+  for (const icon of icons) tasks.push(() => {
+    const g = getG();
     g.clear();
     const card = cfg.cards.find((c) => c.icon === icon);
     drawIcon(g, icon, S / 2, S / 2, 1, card ? hexToInt(card.color) : 0x888888);
     g.generateTexture(`icon_${icon}`, S, S);
-  }
+  });
 
   // Einheiten: Symbol auf Teamfarben-Scheibe
-  for (const u of Object.values(cfg.units)) {
+  for (const u of Object.values(cfg.units)) tasks.push(() => {
+    const g = getG();
     for (const team of [0, 1]) {
       g.clear();
       const col = team === 0 ? C.player : C.enemy;
@@ -274,8 +283,10 @@ export function generateTextures(scene: Phaser.Scene): void {
       drawIcon(g, u.icon, S / 2, S / 2 + 2, 0.72, col);
       g.generateTexture(`unit_${u.id}_${team}`, S, S);
     }
-  }
+  });
 
+  tasks.push(() => {
+  const g = getG();
   // Türme
   for (const team of [0, 1]) {
     const col = team === 0 ? C.player : C.enemy;
@@ -393,5 +404,10 @@ export function generateTextures(scene: Phaser.Scene): void {
   g.strokeCircle(24, 30, 16);
   g.generateTexture('mana_drop', 48, 48);
 
-  g.destroy();
+  });
+  tasks.push(() => {
+    gfx?.destroy();
+    gfx = null;
+  });
+  return tasks;
 }

@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
-import { BootScene } from './game/scenes/BootScene';
+import { LoadingScene } from './game/scenes/LoadingScene';
+import { BackgroundScene } from './game/scenes/BackgroundScene';
 import { MenuScene } from './game/scenes/MenuScene';
 import { ModeScene } from './game/scenes/ModeScene';
 import { DeckScene } from './game/scenes/DeckScene';
+import { CollectionScene } from './game/scenes/CollectionScene';
+import { StatsScene } from './game/scenes/StatsScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
+import { InfoScene } from './game/scenes/InfoScene';
 import { BattleScene } from './game/scenes/BattleScene';
 import { ResultScene } from './game/scenes/ResultScene';
-import { BaseScene, C, H, RENDER_SCALE, W } from './game/ui';
+import { OverlayScene } from './game/scenes/OverlayScene';
+import { BaseScene, H, RENDER_SCALE, W } from './game/ui';
 import { initNative } from './game/native';
 import { loadSave } from './game/storage';
 
@@ -15,7 +20,7 @@ loadSave();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  backgroundColor: C.bg,
+  backgroundColor: '#050817',
   width: W * RENDER_SCALE,
   height: H * RENDER_SCALE,
   scale: {
@@ -28,7 +33,21 @@ const game = new Phaser.Game({
   },
   fps: { target: 60 },
   input: { activePointers: 2 },
-  scene: [BootScene, MenuScene, ModeScene, DeckScene, SettingsScene, BattleScene, ResultScene],
+  // Reihenfolge = Zeichenreihenfolge: Hintergrund ganz hinten, FPS-Anzeige ganz vorne
+  scene: [
+    LoadingScene,
+    BackgroundScene,
+    MenuScene,
+    ModeScene,
+    DeckScene,
+    CollectionScene,
+    StatsScene,
+    SettingsScene,
+    InfoScene,
+    BattleScene,
+    ResultScene,
+    OverlayScene,
+  ],
 });
 
 function handleBack(): void {

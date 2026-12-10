@@ -1,7 +1,6 @@
 package de.knochenkrone.arena;
 
 import android.os.Bundle;
-import android.view.WindowManager;
 
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -12,9 +11,9 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Eigenes Plugin: Bildschirm-an wird je nach Einstellung im Match geschaltet
+        registerPlugin(KeepScreenPlugin.class);
         super.onCreate(savedInstanceState);
-        // Bildschirm während des Spiels anlassen
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enterImmersive();
     }
 

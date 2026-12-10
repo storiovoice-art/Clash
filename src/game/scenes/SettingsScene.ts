@@ -1,94 +1,217 @@
+// Einstellungen: Ton, Spiel, Grafik, Daten. Jede Änderung wirkt sofort und wird lokal gespeichert.
+import Phaser from 'phaser';
 import { getConfig } from '../../logic/config';
 import type { Difficulty } from '../../logic/types';
-import { loadSave, persist, resetProgress } from '../storage';
-import { BaseScene, button, C, H, panel, txt, W, type Button } from '../ui';
-import Phaser from 'phaser';
+import { M } from '../art';
+import { confirmDialog, flash, inputBlocker, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented, slider, toggle } from '../menuUi';
+import { applyVolumes, playSound } from '../sound';
+import { loadSave, persist, resetProgress, resetStats, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
+import { H, W } from '../ui';
 
-export class SettingsScene extends BaseScene {
+const TOP = 124;
+
+export class SettingsScene extends MenuBase {
   private dialog: Phaser.GameObjects.Container | null = null;
+  private area!: ScrollArea;
 
   constructor() {
     super('Settings');
   }
 
   create(): void {
-    this.setupCamera();
-    this.drawBackdrop();
+    this.initMenu();
     this.dialog = null;
     const save = loadSave();
+    const st = save.settings;
     const cfg = getConfig();
-    txt(this, W / 2, 80, 'Einstellungen', 46, C.textGold, { title: true, stroke: true });
+    const area = new ScrollArea(this, 0, TOP, W, H - TOP);
+    this.area = area;
+    const x0 = 30;
+    const w = W - 60;
+    const ctrlX = W - 60; // rechter Rand der Bedienelemente
+    let y = 6;
 
-    panel(this, 40, 160, W - 80, 520, C.panel, 18);
-    const row = (y: number, label: string) => txt(this, 80, y, label, 28, C.text, { origin: [0, 0.5] });
-
-    row(230, 'Sound');
-    const soundBtn = button(this, W - 170, 230, 180, 64, '', () => {
-      save.settings.sound = !save.settings.sound;
+    const commit = (change: (s: Settings) => void) => {
+      change(st);
       persist();
-      upd();
-    }, { size: 26 });
-    row(330, 'Vibration');
-    const vibBtn = button(this, W - 170, 330, 180, 64, '', () => {
-      save.settings.vibration = !save.settings.vibration;
-      persist();
-      upd();
-    }, { size: 26 });
-    const upd = () => {
-      soundBtn.setLabel(save.settings.sound ? 'An' : 'Aus');
-      soundBtn.setColor(save.settings.sound ? 0x2f6a3a : 0x5a2a2a);
-      vibBtn.setLabel(save.settings.vibration ? 'An' : 'Aus');
-      vibBtn.setColor(save.settings.vibration ? 0x2f6a3a : 0x5a2a2a);
+      applyVolumes();
+      this.game.events.emit('settings-changed');
     };
-    upd();
 
-    row(430, 'Standard-Schwierigkeit');
-    const diffs: Difficulty[] = ['easy', 'medium', 'hard'];
-    const dbs: Button[] = [];
-    const refresh = () => diffs.forEach((d, i) => dbs[i].setColor(d === save.settings.difficulty ? 0x7a3a2a : C.panelLight));
-    diffs.forEach((d, i) => {
-      dbs.push(
-        button(this, W / 2 + (i - 1) * 200, 510, 186, 64, cfg.balance.bot[d].name, () => {
-          save.settings.difficulty = d;
-          persist();
-          refresh();
-        }, { size: 24 }),
-      );
+    // Abschnitt mit Rahmen; rows liefert die Höhe des Inhalts
+    const section = (title: string, build: (top: number) => number) => {
+      const objsBefore = this.children.list.length;
+      const head = mtxt(this, x0 + 24, y + 30, title, 26, M.goldLight, { origin: [0, 0.5], title: true });
+      const innerH = build(y + 64);
+      const h = 64 + innerH + 10;
+      const bg = menuPanel(this, x0, y, w, h, false, 0.88);
+      // alle neu erzeugten Objekte in den Scrollbereich übernehmen, Hintergrund zuunterst
+      const created = this.children.list.slice(objsBefore).filter((o) => o !== bg);
+      area.add(bg);
+      area.add(head);
+      area.add(created.filter((o) => o !== head) as Phaser.GameObjects.GameObject[]);
+      y += h + 18;
+    };
+    const label = (ly: number, text: string, sub?: string) => {
+      mtxt(this, x0 + 24, sub ? ly - 11 : ly, text, 22, M.text, { origin: [0, 0.5], wrap: 280, align: 'left' });
+      if (sub) mtxt(this, x0 + 24, ly + 15, sub, 15, M.textDim, { origin: [0, 0.5], bold: false });
+    };
+    const ROW = 78;
+
+    section('Ton', (top) => {
+      let ry = top + 26;
+      label(ry, 'Musik');
+      slider(this, ctrlX - 300 - 70, ry, 300, st.musicVolume, (v) => {
+        st.musicVolume = v;
+        applyVolumes();
+      }, (v) => commit((s) => (s.musicVolume = v)));
+      ry += ROW;
+      label(ry, 'Effekte');
+      slider(this, ctrlX - 300 - 70, ry, 300, st.sfxVolume, (v) => {
+        st.sfxVolume = v;
+        applyVolumes();
+      }, (v) => {
+        commit((s) => (s.sfxVolume = v));
+        playSound('card');
+      });
+      ry += ROW;
+      label(ry, 'Vibration');
+      toggle(this, ctrlX - 46, ry, st.vibration, (v) => commit((s) => (s.vibration = v)));
+      return ry + 30 - top;
     });
-    refresh();
 
-    button(this, W / 2, 620, 440, 70, 'Fortschritt zurücksetzen', () => this.confirmReset(), { color: 0x6a2420, size: 26 });
+    section('Spiel', (top) => {
+      let ry = top + 26;
+      const segW = 330;
+      const segX = ctrlX - segW / 2;
+      const diffs: Difficulty[] = ['easy', 'medium', 'hard'];
+      label(ry, 'Standard-Schwierigkeit');
+      segmented(this, segX, ry, segW, diffs.map((d) => ({ value: d, label: cfg.balance.bot[d].name })), st.difficulty, (d) => commit((s) => (s.difficulty = d)));
+      ry += ROW;
+      label(ry, 'Karten ausspielen');
+      segmented<ControlMode>(
+        this,
+        segX,
+        ry,
+        segW,
+        [
+          { value: 'both', label: 'Beides' },
+          { value: 'drag', label: 'Ziehen' },
+          { value: 'tap', label: 'Tippen' },
+        ],
+        st.controls,
+        (v) => commit((s) => (s.controls = v)),
+      );
+      ry += ROW;
+      label(ry, 'Lebensbalken');
+      segmented<HpBarMode>(
+        this,
+        segX,
+        ry,
+        segW,
+        [
+          { value: 'always', label: 'Immer' },
+          { value: 'damaged', label: 'Bei Schaden' },
+        ],
+        st.hpBars,
+        (v) => commit((s) => (s.hpBars = v)),
+      );
+      ry += ROW;
+      label(ry, 'Schadenszahlen');
+      toggle(this, ctrlX - 46, ry, st.damageNumbers, (v) => commit((s) => (s.damageNumbers = v)));
+      ry += ROW;
+      label(ry, 'Bildschirm bleibt an', 'während eines Matches');
+      toggle(this, ctrlX - 46, ry, st.keepScreenOn, (v) => commit((s) => (s.keepScreenOn = v)));
+      return ry + 30 - top;
+    });
 
-    const s = save.stats;
-    txt(this, W / 2, 760, 'Statistik', 30, C.textGold, { stroke: true });
-    txt(this, W / 2, 820, `Spiele: ${s.games}\nSiege: ${s.wins}   Niederlagen: ${s.losses}   Unentschieden: ${s.draws}\nRekord Überlebens-Wellen: ${s.survivalBest}`, 22, C.text, { bold: false, origin: [0.5, 0] });
+    section('Grafik', (top) => {
+      let ry = top + 26;
+      label(ry, 'Effekte-Qualität', 'Partikel, Treffer, Hintergrund');
+      segmented<EffectsQuality>(
+        this,
+        ctrlX - 165,
+        ry,
+        330,
+        [
+          { value: 'low', label: 'Niedrig' },
+          { value: 'medium', label: 'Mittel' },
+          { value: 'high', label: 'Hoch' },
+        ],
+        st.effects,
+        (v) => commit((s) => (s.effects = v)),
+      );
+      ry += ROW;
+      label(ry, 'FPS-Anzeige');
+      toggle(this, ctrlX - 46, ry, st.showFps, (v) => commit((s) => (s.showFps = v)));
+      return ry + 30 - top;
+    });
 
-    button(this, W / 2, H - 100, 300, 74, 'Zurück', () => this.onBack(), { size: 28 });
+    section('Daten', (top) => {
+      let ry = top + 40;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Statistiken zurücksetzen', () => this.askResetStats(), { icon: 'ui_trash', size: 24 });
+      ry += 92;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Fortschritt zurücksetzen', () => this.askResetAll(), { style: 'danger', icon: 'ui_trash', size: 24 });
+      ry += 52;
+      mtxt(this, W / 2, ry, 'Alles wird nur auf diesem Gerät gespeichert.', 15, M.textDim, { bold: false });
+      return ry + 14 - top;
+    });
+
+    area.setContentHeight(y + 30);
+
+    // Kopfbereich über dem Scrollinhalt; fängt Berührungen ab
+    const topG = this.add.graphics();
+    topG.fillGradientStyle(0x050817, 0x050817, 0x050817, 0x050817, 0.92, 0.92, 0, 0);
+    topG.fillRect(0, 0, W, TOP);
+    inputBlocker(this, 0, 0, W, TOP);
+    this.header('Einstellungen');
   }
 
-  private confirmReset(): void {
-    if (this.dialog) return;
-    const c = this.add.container(0, 0);
-    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
-    const p = panel(this, 70, 420, W - 140, 400, C.panel, 20);
-    const t1 = txt(this, W / 2, 490, 'Wirklich zurücksetzen?', 34, C.textGold, { stroke: true });
-    const t2 = txt(this, W / 2, 580, 'Dein Deck, alle Einstellungen,\nStatistiken und der Rekord\nwerden gelöscht.', 22, C.text, { bold: false });
-    const yes = button(this, W / 2 - 130, 730, 220, 76, 'Ja, löschen', () => {
-      resetProgress();
-      this.scene.restart();
-    }, { color: 0x6a2420, size: 26 });
-    const no = button(this, W / 2 + 130, 730, 220, 76, 'Abbrechen', () => this.closeDialog(), { size: 26 });
-    c.add([shade, p, t1, t2, yes, no]);
-    this.dialog = c;
-  }
-
-  private closeDialog(): void {
-    this.dialog?.destroy();
+  private closed(): void {
     this.dialog = null;
+    this.area.enabled = true;
+  }
+
+  private askResetStats(): void {
+    if (this.dialog) return;
+    this.area.enabled = false;
+    this.dialog = confirmDialog(
+      this,
+      'Statistiken zurücksetzen?',
+      'Siege, Niederlagen, Unentschieden, gespielte Matches und der Rekord der Überlebens-Wellen werden auf 0 gesetzt.',
+      'Zurücksetzen',
+      () => {
+        resetStats();
+        flash(this, W / 2, H - 80, 'Statistiken zurückgesetzt');
+      },
+      () => this.closed(),
+    );
+  }
+
+  private askResetAll(): void {
+    if (this.dialog) return;
+    this.area.enabled = false;
+    this.dialog = confirmDialog(
+      this,
+      'Alles zurücksetzen?',
+      'Dein Deck, alle Einstellungen, die Statistiken und der Rekord werden gelöscht.',
+      'Ja, löschen',
+      () => {
+        resetProgress();
+        applyVolumes();
+        this.game.events.emit('settings-changed');
+        this.scene.restart();
+      },
+      () => this.closed(),
+    );
   }
 
   onBack(): void {
-    if (this.dialog) return this.closeDialog();
-    this.scene.start('Menu');
+    if (this.dialog) {
+      this.dialog.destroy();
+      this.closed();
+      return;
+    }
+    this.go('Menu');
   }
 }

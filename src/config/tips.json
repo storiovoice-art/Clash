@@ -1,0 +1,20 @@
+{
+  "_info": "Spieltipps für den Ladescreen. Einfach weitere Texte in die Liste 'tips' schreiben.",
+  "tips": [
+    "Mana lädt stetig bis 10 nach. Ist die Leiste voll, verschenkst du Mana – spiel lieber eine Karte aus.",
+    "In der letzten Minute und in der Verlängerung lädt dein Mana doppelt so schnell.",
+    "Flieger wie Drachen kann der Ritter nicht treffen. Halte die Armbrustschützin oder einen Babydrachen bereit.",
+    "Die Skelettarmee zerlegt einzelne große Gegner, hat aber gegen Flächenschaden keine Chance.",
+    "Der Schleimgolem greift nur Türme an. Stell einen Knochenturm in die Mitte, um ihn abzulenken.",
+    "Wenn der Schleimgolem fällt, zerfällt er in drei kleine Schleime – rechne damit!",
+    "Bodentruppen kommen nur über die zwei Brücken auf die andere Seite. Flieger ignorieren den Fluss.",
+    "Lege einen Tank wie den Schleimgolem hinten ab: Bis er die Brücke erreicht, hast du Mana für Unterstützer.",
+    "Dein Thronturm schießt erst, wenn er getroffen wird oder ein Wachturm gefallen ist.",
+    "Fällt ein Thronturm, ist das Match sofort vorbei.",
+    "Steht es nach 3 Minuten unentschieden, gewinnt in der Verlängerung, wer zuerst einen Turm zerstört.",
+    "Dein Deck hat 8 Karten. Gespielte Karten kommen ans Ende – die Vorschau links zeigt die nächste.",
+    "Der Flammentopf lohnt sich gegen Gruppen. An Türmen richtet er nur einen Teil seines Schadens an.",
+    "Im Übungsmodus gibt es kein Zeitlimit und keinen Angriff vom Bot – ideal, um neue Karten auszuprobieren.",
+    "Bei den Überlebens-Wellen wird jede Welle stärker. Verteidige dich und spare Mana für die nächste Welle."
+  ]
+}
