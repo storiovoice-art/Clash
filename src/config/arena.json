@@ -1,0 +1,28 @@
+{
+  "_info": "Werte des Arenenmodus: ELO, Arenen, Maps, Bot-Pool, Bot-Stärke, Turniere. Farben als #RRGGBB.",
+  "elo": {
+    "start": 0,
+    "floor": 0,
+    "scale": 400,
+    "winK": 30,
+    "winMin": 5,
+    "winMax": 30,
+    "lossK": 35,
+    "lossMin": 5,
+    "lossMax": 35
+  },
+  "arenaSize": 500,
+  "arenas": [
+    { "name": "Knochenacker", "accent": "#d8cfa8" },
+    { "name": "Nebelmoor", "accent": "#7fc8b4" },
+    { "name": "Rabenwald", "accent": "#9a8cf0" },
+    { "name": "Eisenburg", "accent": "#b4c2d6" },
+    { "name": "Drachenschlucht", "accent": "#f08a3a" },
+    { "name": "Verfluchte Katakomben", "accent": "#b46aff" },
+    { "name": "Glutfeste", "accent": "#ff5a2a" },
+    { "name": "Frostzinnen", "accent": "#8ad8ff" },
+    { "name": "Himmelsbastion", "accent": "#ffe08a" },
+    { "name": "Thron der Knochenkrone", "accent": "#e8b64a" }
+  ],
+  "historySize": 20
+}

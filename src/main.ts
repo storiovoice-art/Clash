@@ -14,8 +14,10 @@ import { OverlayScene } from './game/scenes/OverlayScene';
 import { BaseScene, H, RENDER_SCALE, W } from './game/ui';
 import { initNative } from './game/native';
 import { loadSave } from './game/storage';
+import { resolveAbortOnStart } from './game/arenaStorage';
 
 loadSave();
+resolveAbortOnStart();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
