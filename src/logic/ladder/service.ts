@@ -4,6 +4,7 @@ import { KEYS, recordResult, type AbortMarker, type ArenaProgress, type JsonStor
 import { createBotPool, findOpponent, normalizePool, setBotElo, type PoolBot } from './botPool';
 import { archetypeForElo, botSetupForElo, type EloBotSetup } from './botStrength';
 import type { ArchetypeDef } from './arenaConfig';
+import { defaultProfile, normalizeProfile, validateName, type PlayerProfile } from './profile';
 
 /** Alles, was ein Ladder-Match über den Gegner braucht. */
 export interface LadderOpponent {
@@ -90,6 +91,30 @@ export class ArenaService {
     let result: RatedResult | null = null;
     if (marker.kind === 'ladder') result = this.recordLadder(marker.botId, marker.opponent, marker.oppElo, 'loss');
     return { marker, result };
+  }
+
+  // ---------------------------------------------------------------- Profil
+
+  /** Gespeichertes Profil oder null (dann erscheint die Einrichtung). */
+  profile(): PlayerProfile | null {
+    return normalizeProfile(this.store.read(KEYS.profile), this.rng);
+  }
+
+  /** Vorschlag für die Einrichtung: zufälliger Avatar, "Spieler" plus Zahl. */
+  suggestProfile(): PlayerProfile {
+    return defaultProfile(this.rng);
+  }
+
+  /** Speichert Name und Avatar (false bei ungültigem Namen). */
+  saveProfile(p: PlayerProfile): boolean {
+    if (validateName(p.name) !== null) return false;
+    this.store.write(KEYS.profile, { version: 1, name: p.name.trim(), avatar: { ...p.avatar } });
+    return true;
+  }
+
+  /** Profil zurücksetzen: beim nächsten Öffnen erscheint wieder die Einrichtung. */
+  resetProfile(): void {
+    this.store.remove(KEYS.profile);
   }
 
   // ---------------------------------------------------------------- Zurücksetzen

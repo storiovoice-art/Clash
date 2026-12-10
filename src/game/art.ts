@@ -603,6 +603,93 @@ const ICONS: Record<string, (ctx: Ctx) => void> = {
     c.fillStyle = '#7a2030';
     for (const x of [24, 31, 38]) c.fillRect(x, 27, 3, 22);
   },
+  // Würfel (Zufall, neu würfeln)
+  dice: (c) => {
+    c.fillStyle = '#efeaff';
+    roundRectPath(c, 12, 12, 40, 40, 9);
+    c.fill();
+    stroke(c, M.violet1, 2.5);
+    c.stroke();
+    c.fillStyle = M.violet0;
+    for (const [x, y] of [
+      [22, 22],
+      [42, 22],
+      [32, 32],
+      [22, 42],
+      [42, 42],
+    ]) {
+      c.beginPath();
+      c.arc(x, y, 4, 0, Math.PI * 2);
+      c.fill();
+    }
+  },
+  // Pokal
+  trophy: (c) => {
+    c.fillStyle = M.gold;
+    c.beginPath();
+    c.moveTo(18, 12);
+    c.lineTo(46, 12);
+    c.quadraticCurveTo(46, 38, 32, 40);
+    c.quadraticCurveTo(18, 38, 18, 12);
+    c.fill();
+    stroke(c, M.goldLight, 3);
+    c.beginPath();
+    c.arc(16, 20, 7, Math.PI * 0.5, Math.PI * 1.5);
+    c.moveTo(48, 13);
+    c.arc(48, 20, 7, -Math.PI * 0.5, Math.PI * 0.5);
+    c.stroke();
+    c.fillStyle = M.goldDark;
+    c.fillRect(29, 40, 6, 8);
+    roundRectPath(c, 20, 48, 24, 7, 2);
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    c.fillRect(24, 15, 4, 16);
+  },
+  // Person (Profil)
+  profile: (c) => {
+    c.fillStyle = M.violetLight;
+    c.beginPath();
+    c.arc(32, 22, 11, 0, Math.PI * 2);
+    c.fill();
+    c.beginPath();
+    c.moveTo(12, 54);
+    c.quadraticCurveTo(14, 36, 32, 36);
+    c.quadraticCurveTo(50, 36, 52, 54);
+    c.closePath();
+    c.fill();
+    c.fillStyle = M.goldLight;
+    c.beginPath();
+    c.moveTo(22, 12);
+    c.lineTo(24, 4);
+    c.lineTo(28, 9);
+    c.lineTo(32, 2);
+    c.lineTo(36, 9);
+    c.lineTo(40, 4);
+    c.lineTo(42, 12);
+    c.closePath();
+    c.fill();
+  },
+  // Arena (Turm mit Fahne)
+  arena: (c) => {
+    c.fillStyle = '#c9c2e8';
+    c.fillRect(18, 24, 28, 30);
+    for (let i = 0; i < 3; i++) c.fillRect(16 + i * 12, 16, 8, 9);
+    c.fillStyle = M.violet0;
+    roundRectPath(c, 27, 38, 10, 16, 5);
+    c.fill();
+    stroke(c, M.goldLight, 2.5);
+    c.beginPath();
+    c.moveTo(32, 16);
+    c.lineTo(32, 4);
+    c.stroke();
+    c.fillStyle = M.gold;
+    c.beginPath();
+    c.moveTo(33, 4);
+    c.lineTo(46, 8);
+    c.lineTo(33, 12);
+    c.closePath();
+    c.fill();
+  },
 };
 
 const MODE_ICONS: Record<string, (ctx: Ctx) => void> = {

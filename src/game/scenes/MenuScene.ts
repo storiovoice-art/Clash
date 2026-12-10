@@ -22,8 +22,9 @@ export class MenuScene extends MenuBase {
     mtxt(this, W / 2, 440, 'A R E N A', 28, M.violetLight, { title: true });
 
     const bw = 460;
-    menuButton(this, W / 2, 560, bw, 108, 'Spielen', () => this.go('Mode'), { style: 'primary', icon: 'ui_play', size: 40 });
+    menuButton(this, W / 2, 545, bw, 100, 'Spielen', () => this.go('Mode'), { style: 'primary', icon: 'ui_play', size: 40 });
     const items: [string, string, string][] = [
+      ['Profil', 'ui_profile', 'Profile'],
       ['Deck', 'ui_deck', 'Deck'],
       ['Kartensammlung', 'ui_book', 'Collection'],
       ['Statistiken', 'ui_stats', 'Stats'],
@@ -31,7 +32,7 @@ export class MenuScene extends MenuBase {
       ['Info', 'ui_info', 'Info'],
     ];
     items.forEach(([label, icon, key], i) => {
-      menuButton(this, W / 2, 690 + i * 98, bw, 82, label, () => this.go(key), { icon, size: 28 });
+      menuButton(this, W / 2, 660 + i * 84, bw, 70, label, () => this.go(key), { icon, size: 27 });
     });
 
     mtxt(this, W / 2, 1200, 'Offline · ohne Konto · ohne Werbung', 17, M.textDim, { bold: false });

@@ -508,3 +508,74 @@ export abstract class MenuBase extends BaseScene {
     mtxt(this, W / 2, y, title, 40, M.goldLight, { title: true });
   }
 }
+
+// ---------------------------------------------------------------- Texteingabe
+
+/**
+ * Einzeiliges Eingabefeld (echtes HTML-Feld über der Spielfläche, damit die Bildschirmtastatur funktioniert).
+ * Position in Spielkoordinaten; folgt Größenänderungen und wird beim Verlassen der Szene entfernt.
+ */
+export function textInput(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  value: string,
+  maxLength: number,
+  onChange: (v: string) => void,
+): HTMLInputElement {
+  const el = document.createElement('input');
+  el.type = 'text';
+  el.value = value;
+  el.maxLength = maxLength;
+  el.autocomplete = 'off';
+  el.spellcheck = false;
+  el.setAttribute('autocapitalize', 'words');
+  el.setAttribute('enterkeyhint', 'done');
+  Object.assign(el.style, {
+    position: 'fixed',
+    zIndex: '10',
+    boxSizing: 'border-box',
+    border: `2px solid ${M.violet2}`,
+    borderRadius: '14px',
+    background: 'rgba(10,13,38,0.92)',
+    color: M.text,
+    fontFamily: '"Trebuchet MS", "Segoe UI", Verdana, sans-serif',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    outline: 'none',
+    padding: '0 10px',
+    userSelect: 'text',
+    webkitUserSelect: 'text',
+    touchAction: 'auto',
+  } as Partial<CSSStyleDeclaration>);
+  const place = () => {
+    const r = scene.game.canvas.getBoundingClientRect();
+    const k = r.width / W;
+    el.style.left = `${r.left + (x - w / 2) * k}px`;
+    el.style.top = `${r.top + (y - h / 2) * k}px`;
+    el.style.width = `${w * k}px`;
+    el.style.height = `${h * k}px`;
+    el.style.fontSize = `${Math.round(h * 0.42 * k)}px`;
+  };
+  place();
+  el.addEventListener('input', () => onChange(el.value));
+  el.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') el.blur();
+  });
+  el.addEventListener('focus', () => el.style.setProperty('border-color', M.gold));
+  el.addEventListener('blur', () => el.style.setProperty('border-color', M.violet2));
+  document.body.appendChild(el);
+  scene.scale.on('resize', place);
+  window.addEventListener('resize', place);
+  const cleanup = () => {
+    scene.scale.off('resize', place);
+    window.removeEventListener('resize', place);
+    el.remove();
+  };
+  scene.events.once('shutdown', cleanup);
+  scene.events.once('destroy', cleanup);
+  return el;
+}
