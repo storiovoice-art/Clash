@@ -623,6 +623,49 @@ const ICONS: Record<string, (ctx: Ctx) => void> = {
       c.fill();
     }
   },
+  // Sprechblase (Chat im Match)
+  chat: (c) => {
+    c.fillStyle = '#efeaff';
+    roundRectPath(c, 8, 12, 48, 32, 12);
+    c.fill();
+    c.beginPath();
+    c.moveTo(18, 40);
+    c.lineTo(14, 54);
+    c.lineTo(30, 42);
+    c.closePath();
+    c.fill();
+    stroke(c, M.violet1, 2.5);
+    roundRectPath(c, 8, 12, 48, 32, 12);
+    c.stroke();
+    c.fillStyle = M.violet0;
+    for (const x of [21, 32, 43]) {
+      c.beginPath();
+      c.arc(x, 28, 3.6, 0, Math.PI * 2);
+      c.fill();
+    }
+  },
+  // Lautsprecher durchgestrichen (Gegner stumm)
+  mute: (c) => {
+    c.fillStyle = '#efeaff';
+    c.beginPath();
+    c.moveTo(10, 25);
+    c.lineTo(20, 25);
+    c.lineTo(32, 14);
+    c.lineTo(32, 50);
+    c.lineTo(20, 39);
+    c.lineTo(10, 39);
+    c.closePath();
+    c.fill();
+    stroke(c, M.violet1, 2);
+    c.stroke();
+    stroke(c, '#ff7a6a', 4.5);
+    c.beginPath();
+    c.moveTo(38, 22);
+    c.lineTo(54, 42);
+    c.moveTo(54, 22);
+    c.lineTo(38, 42);
+    c.stroke();
+  },
   // Pokal
   trophy: (c) => {
     c.fillStyle = M.gold;

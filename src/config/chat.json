@@ -1,0 +1,80 @@
+{
+  "cooldown": 1.5,
+  "burst": { "max": 4, "window": 15 },
+  "bubble": { "duration": 2.5, "popIn": 0.18, "fadeOut": 0.3, "alpha": 0.86 },
+  "button": { "size": 46, "x": 27, "y": 1012 },
+  "emoteFrames": 16,
+  "emoteCellPx": 88,
+  "messages": [
+    { "id": "gg", "text": "Good Game", "category": "lob", "color": "#7fe08a" },
+    { "id": "wp", "text": "Well Played", "category": "lob", "color": "#7fe08a" },
+    { "id": "mybad", "text": "Oh, my bad!", "category": "entschuldigung", "color": "#9cc8ff" },
+    { "id": "haha", "text": "Hahaha", "category": "spass", "color": "#ffd877" },
+    { "id": "noob", "text": "Noob", "category": "frech", "color": "#ff9a8a" },
+    { "id": "loser", "text": "Loser", "category": "frech", "color": "#ff9a8a" },
+    { "id": "luck", "text": "Viel Glück!", "category": "freundlich", "color": "#b9a6ff" },
+    { "id": "thanks", "text": "Danke!", "category": "freundlich", "color": "#b9a6ff" },
+    { "id": "notbad", "text": "Nicht schlecht!", "category": "lob", "color": "#7fe08a" },
+    { "id": "rematch", "text": "Revanche?", "category": "spass", "color": "#ffd877" }
+  ],
+  "emotes": [
+    { "id": "koenig_weint", "label": "Weinender König" },
+    { "id": "koenig_wuetend", "label": "Wütender König" },
+    { "id": "koenig_lacht", "label": "Lachender König" },
+    { "id": "koenig_jubelt", "label": "Jubelnder König" },
+    { "id": "magier_lacht", "label": "Lachender Magier" },
+    { "id": "magier_schockiert", "label": "Schockierter Magier" },
+    { "id": "riese_wuetend", "label": "Wütender Riese" },
+    { "id": "hexe_kichert", "label": "Hexe" },
+    { "id": "ritter_salut", "label": "Ritter" },
+    { "id": "skelett_lacht", "label": "Skelett" },
+    { "id": "drache_flamme", "label": "Drache" },
+    { "id": "kobold_tanzt", "label": "Kobold" },
+    { "id": "schleimgolem_erschrickt", "label": "Schleimgolem" },
+    { "id": "geist_buh", "label": "Geist" }
+  ],
+  "bot": {
+    "reactionDelay": [0.6, 1.6],
+    "maxPerMatch": 8,
+    "manaLead": 4,
+    "defenseDamage": 700,
+    "defenseWindow": 6,
+    "minGap": { "manaLead": 30, "defenseLost": 25, "reply": 8 },
+    "chance": { "start": 0.25, "towerTaken": 0.55, "towerLost": 0.55, "manaLead": 0.2, "defenseLost": 0.3, "reply": 0.3, "end": 0.85 },
+    "personalities": {
+      "freundlich": {
+        "talk": 1.0,
+        "start": ["luck"],
+        "towerTaken": ["ritter_salut", "mybad", "koenig_jubelt"],
+        "towerLost": ["notbad", "wp", "koenig_weint"],
+        "manaLead": ["koenig_jubelt", "magier_lacht"],
+        "defenseLost": ["koenig_weint", "schleimgolem_erschrickt"],
+        "reply": ["koenig_lacht", "ritter_salut", "thanks"],
+        "endWin": ["gg", "wp"],
+        "endLoss": ["gg", "wp"]
+      },
+      "frech": {
+        "talk": 1.1,
+        "start": ["luck", "kobold_tanzt"],
+        "towerTaken": ["koenig_lacht", "haha", "skelett_lacht", "kobold_tanzt", "hexe_kichert"],
+        "towerLost": ["koenig_wuetend", "riese_wuetend", "rematch"],
+        "manaLead": ["hexe_kichert", "magier_lacht", "drache_flamme"],
+        "defenseLost": ["koenig_wuetend", "riese_wuetend", "magier_schockiert"],
+        "reply": ["koenig_lacht", "skelett_lacht", "koenig_wuetend", "haha", "geist_buh"],
+        "endWin": ["gg", "wp"],
+        "endLoss": ["gg", "wp"]
+      },
+      "still": {
+        "talk": 0.45,
+        "start": ["luck"],
+        "towerTaken": ["ritter_salut"],
+        "towerLost": ["magier_schockiert", "schleimgolem_erschrickt"],
+        "manaLead": ["ritter_salut"],
+        "defenseLost": ["koenig_weint"],
+        "reply": ["ritter_salut"],
+        "endWin": ["gg", "wp"],
+        "endLoss": ["gg", "wp"]
+      }
+    }
+  }
+}

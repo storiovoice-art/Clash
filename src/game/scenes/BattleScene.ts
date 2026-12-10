@@ -19,6 +19,10 @@ import { getArenaConfig, hexColor } from '../../logic/ladder/arenaConfig';
 import { seriesRow } from '../arenaUi';
 import { avatarTexture, emblemTexture } from '../avatarArt';
 import { embedTexture, glassTexture, type TimeState } from '../hudArt';
+import { ChatSession } from '../../logic/chat/chatSession';
+import { getChatConfig, type ChatItem } from '../../logic/chat/chatConfig';
+import { ChatUi } from '../chatUi';
+import { chatSettings } from '../chatStorage';
 import { arena } from '../arenaStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
@@ -88,6 +92,9 @@ export class BattleScene extends BaseScene {
   /** Arena- bzw. Turnier-Match (sonst null) */
   private actx: ArenaMatchCtx | null = null;
   private palette: FieldPalette = CLASSIC;
+  /** Emotes und Schnellchat (rein kosmetisch) */
+  private chat!: ChatSession;
+  private chatUi: ChatUi | null = null;
   private topBar = TOP_BAR;
   /** Intro vor Arena-/Turnier-Matches (solange sichtbar, läuft das Match nicht) */
   private introLayer: Phaser.GameObjects.Container | null = null;
@@ -224,6 +231,7 @@ export class BattleScene extends BaseScene {
     this.createTowers();
     this.createHud();
     this.createHand();
+    this.setupChat();
     this.setupInput();
 
     if (this.actx) this.playIntro();
@@ -524,6 +532,45 @@ export class BattleScene extends BaseScene {
     this.manaMult = txt(this, W - 16, H - 62, '', 15, '#e0b0ff', { origin: [1, 0.5], stroke: true }).setDepth(DEPTH_UI + 3);
   }
 
+  // ---------- Emotes und Schnellchat ----------
+
+  /** Chat-Sitzung und Button/Panel. Rein kosmetisch: liest nur Ereignisse, verändert nichts am Match. */
+  private setupChat(): void {
+    const cs = chatSettings();
+    this.chat = new ChatSession({
+      botOpponent: this.match.modeDef.botActive && this.mode !== 'practice' && this.mode !== 'survival',
+      botReactions: cs.botReactions,
+      showOpponent: cs.showOpponent,
+      botId: this.actx ? this.actx.opponent.id : null,
+    });
+    this.chatUi = new ChatUi(this, {
+      depth: DEPTH_UI + 20,
+      panelBottom: getChatConfig().button.y - getChatConfig().button.size / 2 - 8,
+      onSend: (item) => this.sendChat(item),
+      cooldown: () => this.chat.player.progress(this.chatNow()),
+      isMuted: () => this.chat.muted,
+      setMuted: (on) => {
+        this.chat.muted = on;
+      },
+      preview: () => null,
+      onOpen: () => this.deselect(),
+    });
+    this.chatUi.setShown(cs.showButton);
+  }
+
+  /** Uhr des Chats (Sekunden, läuft auch in der Pause weiter). */
+  private chatNow(): number {
+    return this.time.now / 1000;
+  }
+
+  private sendChat(item: ChatItem): boolean {
+    if (this.ended) return false;
+    const b = this.chat.send(item, this.chatNow());
+    if (!b) return false;
+    vibrate('light');
+    return true;
+  }
+
   // ---------- Eingabe ----------
 
   private setupInput(): void {
@@ -535,7 +582,10 @@ export class BattleScene extends BaseScene {
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
       if (this.dragging && this.selected !== null) {
         this.dragging = false;
-        if (wp.y < PANEL_TOP && wp.y > this.topBar) {
+        if (this.chatUi?.blocks(wp.x, wp.y)) {
+          this.ghost.setVisible(false);
+          this.ghostRing.clear();
+        } else if (wp.y < PANEL_TOP && wp.y > this.topBar) {
           this.tryPlay(this.selected, wp.x, wp.y);
         } else if (this.reselect && Math.hypot(wp.x - this.dragStart.x, wp.y - this.dragStart.y) < 20) {
           // Gewählte Karte erneut angetippt: Auswahl aufheben.
@@ -553,7 +603,7 @@ export class BattleScene extends BaseScene {
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       unlockAudio();
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
-      if (this.halted || this.ended) return;
+      if (this.halted || this.ended || this.chatUi?.blocks(wp.x, wp.y)) return;
       if (this.allowTap && !this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > this.topBar) {
         this.tryPlay(this.selected, wp.x, wp.y);
       }
@@ -709,6 +759,7 @@ export class BattleScene extends BaseScene {
     if (this.paused) return this.resume();
     this.paused = true;
     this.deselect();
+    this.chatUi?.setShown(false);
     const c = this.add.container(0, 0).setDepth(DEPTH_UI + 50);
     const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
     const p = panel(this, 110, 380, W - 220, 520, C.panel, 22);
@@ -726,6 +777,7 @@ export class BattleScene extends BaseScene {
 
   private resume(): void {
     this.paused = false;
+    this.chatUi?.setShown(chatSettings().showButton && !this.ended);
     this.pauseLayer?.destroy();
     this.pauseLayer = null;
   }
@@ -759,6 +811,7 @@ export class BattleScene extends BaseScene {
       }
     }
     this.render(delta / 1000);
+    this.chatUi?.update();
     if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
     if (this.match.result && !this.ended) this.finish();
   }
@@ -1157,6 +1210,7 @@ export class BattleScene extends BaseScene {
 
   private finish(): void {
     this.ended = true;
+    this.chatUi?.setShown(false);
     this.deselect();
     const r = this.match.result!;
     if (this.actx) return this.finishArena();
