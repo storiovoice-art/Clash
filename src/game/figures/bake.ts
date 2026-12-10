@@ -1,0 +1,322 @@
+// Zeichnet die Figuren beim Laden EINMAL in Texturen (je Figur und Team eine Textur mit allen
+// Animationsbildern). Im Match werden nur noch diese Bilder angezeigt – kein Neuzeichnen pro Frame.
+import Phaser from 'phaser';
+import { getConfig } from '../../logic/config';
+import { FIGURES } from './index';
+import { LIGHT, LINE_MIN_PX, LINE_WIDTH, resolveColor, shade } from './palette';
+import { poseAt, type Mat } from './pose';
+import type { AnimName, FigureDef, Shape } from './types';
+
+/** Reihenfolge der Animationen im Atlas. */
+export const ANIMS: AnimName[] = ['idle', 'walk', 'attack', 'death'];
+
+/** Größe der Spielfelder in Bildpunkten (wie im Match berechnet). */
+export function battleTile(): number {
+  const a = getConfig().balance.arena;
+  return Math.floor(Math.min(720 / a.width, (1052 - 56 - 6) / a.height));
+}
+
+/** Bisherige Anzeigegröße einer Einheit (unverändert übernommen). */
+export function unitDisplaySize(radius: number, building: boolean, T: number): number {
+  return building ? radius * 2 * T * 1.35 : Math.max(26, radius * 2 * T * 1.35);
+}
+
+export function figureTextureKey(id: string, team: 0 | 1): string {
+  return `fig_${id}_${team}`;
+}
+
+export function figureFrameName(anim: AnimName, i: number): string {
+  return `${anim}_${i}`;
+}
+
+/** Spieler (Team 0) läuft nach oben: Rückansicht. Gegner (Team 1) läuft nach unten: Vorderansicht. */
+export function viewOf(team: 0 | 1): 'front' | 'back' {
+  return team === 0 ? 'back' : 'front';
+}
+
+/** Bilder je Animation (fehlt eine Animation, z. B. Laufen beim Gebäude, wird Stehen benutzt). */
+export function animFrames(def: FigureDef, anim: AnimName): number {
+  return (def.anims[anim] ?? def.anims.idle).frames;
+}
+
+type Ctx = CanvasRenderingContext2D;
+
+function shapePath(ctx: Ctx, s: Shape): void {
+  ctx.beginPath();
+  switch (s.s) {
+    case 'ell':
+      ctx.ellipse(s.x, s.y, Math.max(0.1, s.rx), Math.max(0.1, s.ry), ((s.rot ?? 0) * Math.PI) / 180, 0, Math.PI * 2);
+      break;
+    case 'rect': {
+      const r = Math.min(s.r ?? 0, s.w / 2, s.h / 2);
+      ctx.moveTo(s.x + r, s.y);
+      ctx.arcTo(s.x + s.w, s.y, s.x + s.w, s.y + s.h, r);
+      ctx.arcTo(s.x + s.w, s.y + s.h, s.x, s.y + s.h, r);
+      ctx.arcTo(s.x, s.y + s.h, s.x, s.y, r);
+      ctx.arcTo(s.x, s.y, s.x + s.w, s.y, r);
+      ctx.closePath();
+      break;
+    }
+    case 'poly':
+    case 'line':
+      for (let i = 0; i < s.pts.length; i += 2) {
+        if (i === 0) ctx.moveTo(s.pts[0], s.pts[1]);
+        else ctx.lineTo(s.pts[i], s.pts[i + 1]);
+      }
+      if (s.s === 'poly') ctx.closePath();
+      break;
+  }
+}
+
+function bounds(s: Shape): [number, number, number, number] {
+  switch (s.s) {
+    case 'ell': {
+      const r = Math.max(s.rx, s.ry);
+      return [s.x - r, s.y - r, s.x + r, s.y + r];
+    }
+    case 'rect':
+      return [s.x, s.y, s.x + s.w, s.y + s.h];
+    default: {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i < s.pts.length; i += 2) {
+        x0 = Math.min(x0, s.pts[i]);
+        x1 = Math.max(x1, s.pts[i]);
+        y0 = Math.min(y0, s.pts[i + 1]);
+        y1 = Math.max(y1, s.pts[i + 1]);
+      }
+      return [x0, y0, x1, y1];
+    }
+  }
+}
+
+/**
+ * Zeichnet ein Bild der Figur. Ursprung = Standpunkt der Einheit, 100 Einheiten = Einheitengröße.
+ * base: Abbildung von Figuren-Einheiten auf Bildpunkte der Textur.
+ */
+export function drawFigureFrame(ctx: Ctx, def: FigureDef, anim: AnimName, t: number, view: 'front' | 'back', team: 0 | 1, base: Mat): void {
+  const a = def.anims[anim] ?? def.anims.idle;
+  const pxPerUnit = Math.hypot(base[0], base[1]);
+  const lw = Math.max(LINE_WIDTH, LINE_MIN_PX / pxPerUnit);
+  for (const pp of poseAt(def, a, t, view)) {
+    const part = def.parts[pp.name];
+    const m = pp.m;
+    ctx.setTransform(
+      base[0] * m[0] + base[2] * m[1],
+      base[1] * m[0] + base[3] * m[1],
+      base[0] * m[2] + base[2] * m[3],
+      base[1] * m[2] + base[3] * m[3],
+      base[0] * m[4] + base[2] * m[5] + base[4],
+      base[1] * m[4] + base[3] * m[5] + base[5],
+    );
+    // Licht immer von links oben, auch wenn das Teil gedreht ist: Richtung ins Teil zurückrechnen
+    const det = m[0] * m[3] - m[1] * m[2] || 1;
+    let lx = (m[3] * LIGHT[0] - m[2] * LIGHT[1]) / det;
+    let ly = (-m[1] * LIGHT[0] + m[0] * LIGHT[1]) / det;
+    const ll = Math.hypot(lx, ly) || 1;
+    lx /= ll;
+    ly /= ll;
+    for (const s of part.shapes) {
+      const col = resolveColor(s.c, team);
+      ctx.globalAlpha = pp.alpha * (s.a ?? 1);
+      shapePath(ctx, s);
+      if (s.s === 'line') {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (!s.noLine) {
+          ctx.strokeStyle = resolveColor('outline', team);
+          ctx.lineWidth = s.w + lw * 1.4;
+          ctx.stroke();
+        }
+        ctx.strokeStyle = col;
+        ctx.lineWidth = s.w;
+        ctx.stroke();
+        continue;
+      }
+      if (s.flat) ctx.fillStyle = col;
+      else {
+        const [x0, y0, x1, y1] = bounds(s);
+        const cx = (x0 + x1) / 2;
+        const cy = (y0 + y1) / 2;
+        const r = Math.max(2, Math.hypot(x1 - x0, y1 - y0) / 2);
+        const g = ctx.createLinearGradient(cx + lx * r, cy + ly * r, cx - lx * r, cy - ly * r);
+        g.addColorStop(0, shade(col, 0.32));
+        g.addColorStop(0.5, col);
+        g.addColorStop(1, shade(col, -0.32));
+        ctx.fillStyle = g;
+      }
+      ctx.fill();
+      if (!s.noLine) {
+        ctx.strokeStyle = resolveColor('outline', team);
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+export interface BakeOptions {
+  key: string;
+  team: 0 | 1;
+  view: 'front' | 'back';
+  /** Bildpunkte pro Bild (quadratisch) */
+  cellPx: number;
+  anims?: AnimName[];
+}
+
+/** Zeichnet alle Bilder einer Figur in eine neue Textur. Bildnamen: figureFrameName(anim, i). */
+export function bakeFigure(scene: Phaser.Scene, def: FigureDef, o: BakeOptions): void {
+  if (scene.textures.exists(o.key)) return;
+  const anims = o.anims ?? ANIMS;
+  const list: { anim: AnimName; i: number; n: number }[] = [];
+  for (const anim of anims) {
+    if (!def.anims[anim]) continue; // z. B. Gebäude ohne Laufen
+    const n = animFrames(def, anim);
+    for (let i = 0; i < n; i++) list.push({ anim, i, n });
+  }
+  const cols = Math.ceil(Math.sqrt(list.length));
+  const rows = Math.ceil(list.length / cols);
+  const C = Math.round(o.cellPx);
+  const tex = scene.textures.createCanvas(o.key, cols * C, rows * C);
+  if (!tex) return;
+  const ctx = tex.getContext();
+  const scale = C / (def.cell * 100);
+  list.forEach(({ anim, i, n }, k) => {
+    const x = (k % cols) * C;
+    const y = Math.floor(k / cols) * C;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, C, C);
+    ctx.clip();
+    const loops = anim === 'idle' || (anim === 'walk' && def.anims.walk);
+    const t = loops ? i / n : n > 1 ? i / (n - 1) : 0;
+    drawFigureFrame(ctx, def, anim, t, o.view, o.team, [scale, 0, 0, scale, x + C / 2, y + C / 2]);
+    ctx.restore();
+    tex.add(figureFrameName(anim, i), 0, x, y, C, C);
+  });
+  tex.refresh();
+}
+
+/** Bildpunkte pro Bild für das Match (scharf bei der Darstellungsgröße). */
+export function battleCellPx(def: FigureDef, T = battleTile()): number {
+  const u = getConfig().units[def.id];
+  const size = unitDisplaySize(u.radius, !!u.building, T);
+  return Math.ceil(size * def.cell * 1.3);
+}
+
+/** Ladeschritte: alle Figuren für beide Teams vorzeichnen (für den Ladebalken). */
+export function figureTasks(scene: Phaser.Scene): (() => void)[] {
+  const tasks: (() => void)[] = [];
+  const T = battleTile();
+  for (const def of Object.values(FIGURES)) {
+    for (const team of [0, 1] as const) {
+      tasks.push(() => bakeFigure(scene, def, { key: figureTextureKey(def.id, team), team, view: viewOf(team), cellPx: battleCellPx(def, T) }));
+    }
+  }
+  tasks.push(() => effectTextures(scene));
+  return tasks;
+}
+
+function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: Ctx) => void): void {
+  if (scene.textures.exists(key)) return;
+  const t = scene.textures.createCanvas(key, w, h);
+  if (!t) return;
+  draw(t.getContext());
+  t.refresh();
+}
+
+/** Boden (Schatten + Teamring) und Partikel. */
+export function effectTextures(scene: Phaser.Scene): void {
+  for (const team of [0, 1] as const) {
+    canvasTex(scene, `fig_base_${team}`, 128, 64, (c) => {
+      const sh = c.createRadialGradient(64, 32, 4, 64, 32, 60);
+      sh.addColorStop(0, 'rgba(0,0,0,0.42)');
+      sh.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = sh;
+      c.beginPath();
+      c.ellipse(64, 32, 62, 30, 0, 0, Math.PI * 2);
+      c.fill();
+      const col = resolveColor('team', team);
+      c.strokeStyle = 'rgba(0,0,0,0.5)';
+      c.lineWidth = 9;
+      c.beginPath();
+      c.ellipse(64, 33, 50, 22, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = col;
+      c.lineWidth = 6;
+      c.beginPath();
+      c.ellipse(64, 32, 50, 22, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = resolveColor('teamLight', team);
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(64, 31, 50, 22, 0, Math.PI * 1.05, Math.PI * 1.95);
+      c.stroke();
+    });
+  }
+  const blob = (key: string, size: number, inner: string, outer: string) =>
+    canvasTex(scene, key, size, size, (c) => {
+      const g = c.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      g.addColorStop(0, inner);
+      g.addColorStop(1, outer);
+      c.fillStyle = g;
+      c.fillRect(0, 0, size, size);
+    });
+  blob('fxp_flame', 48, 'rgba(255,240,170,1)', 'rgba(255,90,20,0)');
+  blob('fxp_dust', 48, 'rgba(225,210,180,0.9)', 'rgba(200,180,150,0)');
+  const outline = resolveColor('outline', 0);
+  const solid = (key: string, w: number, h: number, draw: (c: Ctx) => void) =>
+    canvasTex(scene, key, w, h, (c) => {
+      c.lineWidth = 2;
+      c.strokeStyle = outline;
+      c.lineJoin = 'round';
+      draw(c);
+    });
+  solid('fxp_bone', 24, 12, (c) => {
+    c.fillStyle = resolveColor('bone', 0);
+    c.beginPath();
+    c.arc(5, 4, 3, 0, Math.PI * 2);
+    c.arc(5, 8, 3, 0, Math.PI * 2);
+    c.arc(19, 4, 3, 0, Math.PI * 2);
+    c.arc(19, 8, 3, 0, Math.PI * 2);
+    c.rect(5, 4, 14, 4);
+    c.fill();
+    c.stroke();
+    c.fillRect(5, 4, 14, 4);
+  });
+  solid('fxp_slime', 20, 20, (c) => {
+    c.fillStyle = resolveColor('slime', 0);
+    c.beginPath();
+    c.ellipse(10, 11, 7, 6, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = resolveColor('slimeLight', 0);
+    c.beginPath();
+    c.arc(8, 9, 2, 0, Math.PI * 2);
+    c.fill();
+  });
+  solid('fxp_wood', 22, 12, (c) => {
+    c.fillStyle = resolveColor('wood', 0);
+    c.beginPath();
+    c.rect(2, 2, 18, 7);
+    c.fill();
+    c.stroke();
+  });
+  solid('fxp_stone', 16, 16, (c) => {
+    c.fillStyle = resolveColor('stone', 0);
+    c.beginPath();
+    c.moveTo(3, 6);
+    c.lineTo(8, 2);
+    c.lineTo(14, 6);
+    c.lineTo(12, 13);
+    c.lineTo(4, 13);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  });
+}
