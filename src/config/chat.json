@@ -40,7 +40,7 @@
   ],
   "bot": {
     "reactionDelay": [0.6, 1.6],
-    "maxPerMatch": 8,
+    "maxPerMatch": 7,
     "manaLead": 4,
     "defenseDamage": 700,
     "defenseWindow": 6,

@@ -34,6 +34,21 @@ Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und k
 * Wird die App mitten in einer Arena- oder Turnier-Map beendet, zählt diese Map beim nächsten Start als Niederlage. Ein laufendes Turnier wird gespeichert und kann fortgesetzt werden.
 * Die übrigen Modi vergeben keine ELO; sie bekommen nur das neue Zeit-Embed oben in der Mitte.
 
+## Emotes und Schnellchat (ab Version 0.6)
+
+Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spielstand bleiben unverändert. Es gibt keine freie Texteingabe und keine Netzwerkfunktion.
+
+* **Chat-Button** unten am linken Rand (Sprechblase). Antippen öffnet ein Glas-Panel mit den Reitern „Emotes“ und „Nachrichten“; das Match läuft weiter. Auswahl oder Tippen daneben schließt das Panel. Im Pause-Menü und auf dem Ergebnisbildschirm ist der Button ausgeblendet. Das Lautsprecher-Symbol im Panel schaltet den Gegner für dieses Match stumm.
+* **14 Emotes** als animierte Figuren aus dem Spiel: Weinender König, Wütender König, Lachender König, Jubelnder König, Lachender Magier, Schockierter Magier, Wütender Riese, Hexe, Ritter, Skelett, Drache, Kobold, Schleimgolem, Geist.
+* **Nachrichten:** Good Game, Well Played, Oh, my bad!, Hahaha, Noob, Loser, Viel Glück!, Danke!, Nicht schlecht!, Revanche?
+* **Anzeige:** Sprechblase mit Zeiger, Spieler unten links, Gegner oben rechts (im Arenenmodus oben links am Namensschild). Eine Blase pro Seite, eine neue ersetzt die alte; nach etwa 2,5 Sekunden blendet sie aus.
+* **Spam-Schutz:** 1,5 Sekunden Abklingzeit und höchstens 4 Sendungen in 15 Sekunden. Der Button zeigt die Abklingzeit (grau mit Füllung). Beim Senden vibriert das Handy kurz, wenn Vibration an ist.
+* **Bot-Reaktionen** (nicht im Übungsmodus und nicht bei den Überlebens-Wellen): bei Matchbeginn, zerstörten Türmen, großem Mana-Vorsprung, verlorener Verteidigung, als Antwort auf dich und am Ende („Good Game“ oder „Well Played“). Jeder Bot hat eine Persönlichkeit (freundlich, frech, still), im Arenenmodus fest pro Bot. Etwa 3 bis 8 Reaktionen pro Match, mit eigenem Zufall ohne Einfluss auf das Spiel.
+* **Einstellungen → Emotes und Chat:** Emotes und Nachrichten des Gegners anzeigen, Bot-Reaktionen, Chat-Button im Match anzeigen (alle standardmäßig an).
+* **Effekte-Qualität:** Niedrig = ruhige Pose mit leichtem Wippen, Mittel = normale Animation, Hoch = mit Partikeln (Tränen, Dampf, Funken, Flamme …). Alle Emotes werden beim Laden einmal vorgezeichnet.
+
+**Neues Emote oder neue Nachricht:** Alle Werte (Abklingzeit, Blasen, Positionen, Bot-Verhalten, Persönlichkeiten) und die Liste der Emotes und Nachrichten stehen in `src/config/chat.json`. Eine Nachricht braucht nur einen Eintrag dort (Text, Kategorie, Farbe). Ein Emote braucht zusätzlich seine Figur-Daten in `src/game/emotes/` (Grundfigur + Zusatzteile + Keyframes) und einen Eintrag in `src/game/emotes/index.ts`. Das Panel ordnet neue Einträge automatisch an.
+
 ## Karten
 
 25 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
@@ -67,7 +82,7 @@ Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und k
 * **Ladescreen** mit echtem Ladefortschritt und wechselnden Spieltipps. Die Tipps stehen in `src/config/tips.json` – einfach weitere Zeilen in die Liste `tips` schreiben.
 * **Hauptmenü** mit animierter Nachtszene (Burg, Mond, Nebel, Fledermäuse, Glühwürmchen). Die Animationen laufen nur im Menü und stoppen im Match.
 * Menüpunkte: Spielen, Arenenmodus, Profil, Deck, Kartensammlung, Statistiken, Einstellungen, Info.
-* **Einstellungen:** Musik- und Effekt-Lautstärke, Vibration, Standard-Schwierigkeit, Kartensteuerung (Ziehen/Tippen/beides), Lebensbalken (immer/bei Schaden), Schadenszahlen, Bildschirm bleibt im Match an, Effekte-Qualität (Niedrig/Mittel/Hoch), FPS-Anzeige, Statistiken bzw. Fortschritt zurücksetzen, im Arenenmodus außerdem Arena-Fortschritt zurücksetzen, Trophäen löschen und Profil zurücksetzen (jeweils mit Bestätigung). Alles wird lokal gespeichert; die Standardwerte entsprechen dem Verhalten von Version 0.1.
+* **Einstellungen:** Musik- und Effekt-Lautstärke, Vibration, Standard-Schwierigkeit, Kartensteuerung (Ziehen/Tippen/beides), Lebensbalken (immer/bei Schaden), Schadenszahlen, Bildschirm bleibt im Match an, Effekte-Qualität (Niedrig/Mittel/Hoch), FPS-Anzeige, Emotes und Chat (Gegner anzeigen, Bot-Reaktionen, Chat-Button), Statistiken bzw. Fortschritt zurücksetzen, im Arenenmodus außerdem Arena-Fortschritt zurücksetzen, Trophäen löschen und Profil zurücksetzen (jeweils mit Bestätigung). Alles wird lokal gespeichert; die Standardwerte entsprechen dem Verhalten von Version 0.1.
 
 ## Figuren
 
@@ -84,7 +99,7 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 
 **Später eigene Sprite-Sheets (PNG):** Das Match liest nur Texturen mit dem Namen `fig_<einheit>_<team>` (Team 0 = Spieler, 1 = Gegner) und Bildern mit den Namen `idle_0`, `walk_0`, `attack_0`, `death_0` … (Anzahl wie in der Figurendatei). Ein PNG-Atlas mit diesen Namen könnte eine gezeichnete Figur ersetzen, ohne dass sich am Match etwas ändert. Das Laden solcher Dateien ist noch nicht eingebaut.
 
-## Balancing – alles in drei Dateien
+## Balancing – alles in vier Dateien
 
 * `src/config/cards.json` – alle Karten und Einheiten (Kosten, Leben, Schaden, Angriffstempo, Reichweite, Lauftempo, Zieltyp, Flug, Flächenschaden, Todes-Spawn …).
   Neue Werte: `placement` (`own`/`anywhere`), `drop` (Flugzeit des Fasses), `burrowTime` (Gräber), `invisibleUntilTowerAttack` (Geist), `poison` (Hexe: Schaden/s, Dauer, Verlangsamung), `charge` (Rammbock: nach wie vielen Sekunden, wie viel schneller), bei Zaubern `effect` (`damage`, `rage`, `freeze`, `clone`), `duration`, `speedMultiplier`, `attackRateMultiplier`, `damageMultiplier`, `cloneHpFactor` und `towerDamageFactor`.
@@ -92,6 +107,7 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 * `src/config/balance.json` – Arena, Türme, Mana-Rate, Matchdauer, Verlängerung, Einheitenlimit, Standard-Deck, Bot-Decks, Bot-Verhalten pro Stufe, Modi und Überlebens-Wellen.
   Neu: `randomDeckMinTroops`/`randomDeckMaxSpells` (Zufalls-Deck: mindestens 4 Einheiten, höchstens 2 Zauber), `survival.lateUnitPool` und `survival.lateFromWave` (neue Einheiten ab Welle 4).
 
+* `src/config/chat.json` – Emotes und Schnellchat (siehe oben).
 * `src/config/arena.json` – Arenenmodus: ELO-Formel (`elo`), Arena-Größe und Namen/Farben (`arenaSize`, `arenas`), Bot-Pool (`botPool`), Matchmaking-Spanne (`matchmaking.spread`), Bot-Stärke je Arena (`botStrength.anchors`, `tacticThresholds`), Deck-Archetypen (`archetypes`), Turniere (`tournament`: Orte, Prestige-Stufen mit Farbe, ELO-Bonus und Finalformat, Wahrscheinlichkeiten), Avatar-Teile, Wappen, Namenssilben und die 10 Map-Farben (`maps.themes`).
 
 Nach einer Änderung prüfen die Tests (`npm test`) automatisch, ob die Konfiguration gültig ist.
@@ -110,9 +126,10 @@ node scripts/make-icons.cjs   # App-Icon/Splash aus scripts/icon.svg neu erzeuge
 ## Aufbau
 
 * `src/logic/` – reine Spiellogik ohne Grafik (Match, Kampf, Zielwahl, Mana, Deck, Bot, Wellen). Vollständig mit Vitest getestet.
+  `chat/` enthält Emotes und Schnellchat ohne Darstellung (Konfiguration, Spam-Schutz, Blasen, Bot-Reaktionen, Einstellungen, Panel-Aufteilung).
   `ladder/` enthält den Arenenmodus ohne Darstellung (ELO, Arenen, Bot-Pool, Bot-Stärke, Serien, Turniere, Trophäen, Profil, Speicher).
 * `src/game/` – Darstellung mit Phaser 3 (Szenen, Symbole, Sound per WebAudio, Speichern in `localStorage`).
-  `figures/` enthält die Figuren-Daten und das Vorzeichnen, `figureLayer.ts` die Darstellung im Match.
+  `figures/` enthält die Figuren-Daten und das Vorzeichnen, `emotes/` die Emote-Figuren, `chatUi.ts` und `chatBubbles.ts` Panel und Sprechblasen, `figureLayer.ts` die Darstellung im Match.
   `art.ts` zeichnet Logo, Nachtszene, Menü-Symbole und Schaltflächen per Canvas; `menuUi.ts` enthält die Menü-Bausteine (Schaltflächen, Regler, Schalter, Scrollbereich, Dialog, Übergänge).
 * `android/` – Capacitor-Android-Projekt (Paket-ID `de.knochenkrone.arena`, Hochformat, Vollbild).
 * `.github/workflows/android.yml` – Tests + APK-Build bei jedem Push.
