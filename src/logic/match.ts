@@ -25,6 +25,7 @@ import { DeckCycle, randomDeckWithRules } from './deck';
 import { ManaPool, manaMultiplier, type MatchPhase } from './mana';
 import { Rng } from './rng';
 import { WaveDirector } from './survival';
+import { levelFactors, levelOf, scaledSpell, type CardLevels } from './progress/levels';
 import type { CardDef, GameConfig, ModeDef, ModeId, PoisonDef, SpellDef, SpellEffect, TargetType, Team, UnitDef, Vec } from './types';
 
 export interface MatchOptions {
@@ -33,6 +34,10 @@ export interface MatchOptions {
   botDeck?: string[];
   seed?: number;
   config?: GameConfig;
+  /** Kartenlevel je Team (fehlend = Level 1 für alle Karten) */
+  levels?: [CardLevels | null, CardLevels | null];
+  /** Überlebens-Wellen mit steigendem Kartenlevel */
+  waveLevels?: boolean;
 }
 
 export type MatchEvent =
@@ -62,6 +67,8 @@ export interface MatchResult {
   duration: number;
   towerHp: [number, number];
   wavesSurvived?: number;
+  /** Der Spieler hat aufgegeben bzw. beendet (keine Münzen) */
+  surrendered?: boolean;
 }
 
 export interface PlayerState {
@@ -78,6 +85,10 @@ export interface SpawnOptions {
   waveId?: number;
   /** Ausgespielt: Einheiten mit burrowTime tauchen erst ab (Gräber). */
   burrow?: boolean;
+  /** Kartenlevel (Leben und Schaden), Standard 1 */
+  level?: number;
+  /** Karte, aus der die Einheit stammt */
+  cardId?: string | null;
 }
 
 export type PlayResult = { ok: true } | { ok: false; reason: 'mana' | 'placement' | 'index' | 'ended' | 'limit' };
@@ -88,6 +99,8 @@ interface PendingSpell {
   x: number;
   y: number;
   timer: number;
+  /** Kartenlevel beim Ausspielen */
+  level: number;
 }
 
 /** Wirkzone eines Zaubers mit Dauer (Wuttrank). */
@@ -123,6 +136,9 @@ export class Match {
   players: [PlayerState, PlayerState];
   result: MatchResult | null = null;
   waves: WaveDirector | null = null;
+  /** Kartenlevel je Team */
+  readonly levels: [CardLevels, CardLevels];
+  readonly waveLevels: boolean;
   private nextId = 1;
 
   constructor(opts: MatchOptions) {
@@ -132,6 +148,8 @@ export class Match {
     this.mode = opts.mode;
     this.modeDef = b.modes[opts.mode];
     this.rng = new Rng(opts.seed ?? (Date.now() & 0xffffffff));
+    this.levels = [{ ...(opts.levels?.[0] ?? {}) }, { ...(opts.levels?.[1] ?? {}) }];
+    this.waveLevels = !!opts.waveLevels;
     let pDeck = opts.playerDeck;
     let eDeck = opts.botDeck ?? this.rng.pick(b.botDecks);
     if (this.modeDef.randomDecks) {
@@ -199,6 +217,8 @@ export class Match {
       decayPerSecond: 0,
       facing: 1,
       lastHitAt: -10,
+      level: 1,
+      cardId: null,
       ...statusDefaults(team),
     });
   }
@@ -210,7 +230,10 @@ export class Match {
     if (!def) throw new Error(`Unbekannte Einheit ${unitId}`);
     const hpScale = opts.hpScale ?? 1;
     const dmgScale = opts.dmgScale ?? 1;
-    const hp = Math.round(def.hp * hpScale);
+    const level = opts.level ?? 1;
+    // Kartenlevel: linear auf den Basiswert, intern ohne Runden (Level 1 = unverändert)
+    const lf = levelFactors(level);
+    const hp = Math.round(def.hp * hpScale) * lf.hp;
     const isBuilding = !!def.building;
     const p = { x: x, y: y };
     this.arena.constrain(p, def.radius, def.flying);
@@ -224,7 +247,7 @@ export class Match {
       radius: def.radius,
       hp,
       maxHp: hp,
-      damage: Math.round(def.damage * dmgScale),
+      damage: Math.round(def.damage * dmgScale) * lf.damage,
       attackSpeed: def.attackSpeed,
       range: def.range,
       speed: def.speed,
@@ -251,10 +274,12 @@ export class Match {
       dmgScale,
       facing: team === 0 ? 1 : -1,
       lastHitAt: -10,
+      level,
+      cardId: opts.cardId ?? null,
       ...statusDefaults(team),
     };
     e.invisible = !!def.invisibleUntilTowerAttack;
-    e.poison = def.poison ?? null;
+    e.poison = def.poison ? (level > 1 ? { ...def.poison, dps: def.poison.dps * lf.damage } : def.poison) : null;
     e.charge = def.charge ?? null;
     if (opts.burrow && def.burrowTime && def.burrowTime > 0) {
       // Gräber: taucht beim eigenen Thronturm ab und kommt an der Zielstelle heraus
@@ -312,6 +337,11 @@ export class Match {
     return this.config.cardById[id];
   }
 
+  /** Kartenlevel einer Karte für ein Team. */
+  cardLevel(team: Team, cardId: string): number {
+    return levelOf(this.levels[team], cardId);
+  }
+
   canPlay(team: Team, handIndex: number, x: number, y: number): PlayResult {
     if (this.result) return { ok: false, reason: 'ended' };
     const p = this.players[team];
@@ -362,18 +392,19 @@ export class Match {
     const card = this.card(p.deck.hand[handIndex]);
     p.mana.spend(card.cost);
     p.deck.play(handIndex);
+    const level = this.cardLevel(team, card.id);
     this.events.push({ type: 'cardPlayed', team, cardId: card.id, cost: card.cost, x, y });
     if (card.type === 'spell' && card.spell) {
-      this.pendingSpells.push({ team, card, x, y, timer: card.spell.delay });
+      this.pendingSpells.push({ team, card, x, y, timer: card.spell.delay, level });
       this.events.push({ type: 'spellCast', team, cardId: card.id, x, y, radius: card.spell.radius, delay: card.spell.delay });
     } else if (card.drop && card.drop > 0) {
       // Fass fliegt vom eigenen Thronturm im Bogen zur Zielstelle
       const throne = this.entities.find((t) => t.kind === 'tower' && t.team === team && t.towerRole === 'throne');
       const from = throne ? { x: throne.x, y: throne.y } : this.arena.toLocal({ x: this.arena.width / 2, y: this.arena.height - 2 }, team);
-      this.pendingDrops.push({ team, card, x, y, timer: card.drop });
+      this.pendingDrops.push({ team, card, x, y, timer: card.drop, level });
       this.events.push({ type: 'drop', team, cardId: card.id, x, y, fromX: from.x, fromY: from.y, delay: card.drop });
     } else {
-      this.spawnFormation(team, card.unit!, card.count ?? 1, x, y, { burrow: true });
+      this.spawnFormation(team, card.unit!, card.count ?? 1, x, y, { burrow: true, level, cardId: card.id });
     }
     return { ok: true };
   }
@@ -642,6 +673,7 @@ export class Match {
         hpScale: v.hpScale,
         dmgScale: v.dmgScale,
         waveId: v.waveId,
+        level: v.level,
       });
     }
   }
@@ -699,15 +731,15 @@ export class Match {
     for (const s of this.pendingSpells) {
       s.timer -= dt;
       if (s.timer > 0) continue;
-      this.castSpell(s.team, s.card, s.x, s.y);
+      this.castSpell(s.team, s.card, s.x, s.y, s.level);
       if (this.result) break;
     }
     this.pendingSpells = this.pendingSpells.filter((s) => s.timer > 0);
   }
 
   /** Wirkung eines Zaubers am Zielort. */
-  private castSpell(team: Team, card: CardDef, x: number, y: number): void {
-    const sp = card.spell!;
+  private castSpell(team: Team, card: CardDef, x: number, y: number, level = 1): void {
+    const sp = scaledSpell(card.spell!, level);
     const effect = sp.effect ?? 'damage';
     this.events.push({ type: 'spellHit', team, cardId: card.id, x, y, radius: sp.radius, effect, duration: sp.duration ?? 0 });
     if (effect === 'rage') {
@@ -742,6 +774,8 @@ export class Match {
         hpScale: src.hpScale,
         dmgScale: src.dmgScale,
         waveId: src.waveId,
+        level: src.level,
+        cardId: src.cardId,
       });
       if (!c) break; // Einheitenlimit erreicht
       const hp = Math.max(1, Math.round(src.maxHp * factor));
@@ -785,7 +819,7 @@ export class Match {
       d.timer -= dt;
       if (d.timer > 0) continue;
       this.events.push({ type: 'dropLand', team: d.team, cardId: d.card.id, x: d.x, y: d.y });
-      this.spawnFormation(d.team, d.card.unit!, d.card.count ?? 1, d.x, d.y, { deployDelay: 0.2 });
+      this.spawnFormation(d.team, d.card.unit!, d.card.count ?? 1, d.x, d.y, { deployDelay: 0.2, level: d.level, cardId: d.card.id });
     }
     this.pendingDrops = this.pendingDrops.filter((d) => d.timer > 0);
   }
@@ -873,8 +907,10 @@ export class Match {
 
   surrender(team: Team): void {
     if (this.result) return;
-    if (this.mode === 'survival') return this.end(null, 'survival');
-    this.end((1 - team) as Team, 'surrender');
+    if (this.mode === 'survival') this.end(null, 'survival');
+    else this.end((1 - team) as Team, 'surrender');
+    const r = this.result as MatchResult | null;
+    if (r) r.surrendered = true;
   }
 
   private end(winner: Team | null, reason: EndReason): void {

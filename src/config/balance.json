@@ -72,6 +72,13 @@
     "randomDeckMinTroops": 4,
     "randomDeckMaxSpells": 2
   },
+  "placementZone": {
+    "_info": "Erweiterte Platzierungszone: Fällt ein gegnerischer Wachturm, darf man auf dessen Bahnhälfte vom Fluss bis einschließlich seiner Standfläche platzieren (depthFromRiver Felder ab Flussrand). Nicht im Fluss, nicht auf stehenden Türmen, nicht näher als throneKeepOut am Thronturm.",
+    "enabled": true,
+    "depthFromRiver": 9.1,
+    "throneKeepOut": 3.6,
+    "buildingsAllowed": true
+  },
   "defaultDeck": [
     "skelett",
     "skelettarmee",

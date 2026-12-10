@@ -1,0 +1,117 @@
+{
+  "_info": "Münzen, Kartenlevel, Bot-Kartenlevel und Helden. Zeiten in Sekunden, Längen in Feldern. Alles hier ist rein auf den Spieler-Fortschritt bezogen; Manakosten, Reichweiten und Tempo bleiben unverändert.",
+  "coins": {
+    "_info": "Münzen gibt es nur für Siege. consolation = Trostpreis bei Niederlage.",
+    "start": 50,
+    "consolation": 0,
+    "arenaBase": 20,
+    "arenaPerArena": 5,
+    "noArenaWin": 20,
+    "tournamentSeriesFactor": 1.5,
+    "tournamentBonus": [150, 300, 600, 1200],
+    "casualShare": 0.5,
+    "difficultyFactor": { "easy": 0.5, "medium": 0.75, "hard": 1.0 },
+    "survivalPerWave": 3,
+    "survivalMax": 60,
+    "practice": 0
+  },
+  "levels": {
+    "_info": "upgradeCost[i] = Kosten von Level i+1 auf i+2. costFactor: optionaler Faktor je Karte (Standard 1).",
+    "max": 10,
+    "upgradeCost": [20, 40, 80, 150, 280, 500, 900, 1600, 2800],
+    "costFactor": {},
+    "unitHpPerLevel": 0.07,
+    "unitDamagePerLevel": 0.07,
+    "spellMainPerLevel": 0.07,
+    "spellDurationPerLevel": 0.03,
+    "randomDeckLevel": 5,
+    "badgeColors": { "1": "#8a8fa3", "4": "#3f8ee0", "7": "#9a5ce6", "10": "#f2c14e" }
+  },
+  "botLevels": {
+    "_info": "Arena/Turnier: Level = Arena-Stufe des Bots (aus seiner ELO) + Turnier-Aufschlag nach Prestige, je Karte ±jitter. Duell/Doppel-Mana: Bereich nach Schwierigkeit. Überleben: Welle 1 = survivalStart, alle survivalEveryWaves Wellen +1.",
+    "arenaJitter": 1,
+    "tournamentBonus": [0, 0, 1, 2],
+    "difficulty": { "easy": [1, 3], "medium": [4, 6], "hard": [7, 9] },
+    "survivalStart": 1,
+    "survivalEveryWaves": 3
+  },
+  "heroes": {
+    "_info": "Heldenkarten: Karte -> Held mit Fähigkeit. Die Fähigkeit kostet kein Mana; Schaden skaliert über das Kartenlevel, Dauern mit spellDurationPerLevel.",
+    "minLevel": 7,
+    "cost": 2500,
+    "warmup": 3,
+    "maxButtons": 4,
+    "botFromArena": 6,
+    "botChance": 0.5,
+    "botChancePerArena": 0.1,
+    "cards": {
+      "magier": {
+        "name": "Erzmagier",
+        "ability": "flammenring",
+        "abilityName": "Flammenring",
+        "description": "Feuerexplosion um den Helden: 150 % Angriffsschaden im Umkreis und leichter Rückstoß.",
+        "cooldown": 22,
+        "radius": 2.5,
+        "damageFactor": 1.5,
+        "knockback": 1.2
+      },
+      "ritter": {
+        "name": "Heldenritter",
+        "ability": "schildwall",
+        "abilityName": "Schildwall",
+        "description": "4 Sekunden lang 60 % weniger Schaden. Gegner in Reichweite greifen ihn bevorzugt an.",
+        "cooldown": 20,
+        "duration": 4,
+        "reduction": 0.6,
+        "tauntRadius": 4.5
+      },
+      "riese": {
+        "name": "Titan",
+        "ability": "erdbeben",
+        "abilityName": "Erdbeben",
+        "description": "Stampfer: Bodenziele im Umkreis erleiden 120 % Schaden und sind kurz betäubt.",
+        "cooldown": 25,
+        "radius": 3,
+        "damageFactor": 1.2,
+        "stun": 1.2
+      },
+      "hexe": {
+        "name": "Erzhexe",
+        "ability": "totenruf",
+        "abilityName": "Totenruf",
+        "description": "Ruft 4 Skelette herbei.",
+        "cooldown": 25,
+        "summon": "skelett",
+        "count": 4
+      },
+      "drache": {
+        "name": "Urdrache",
+        "ability": "feuerraserei",
+        "abilityName": "Feuerraserei",
+        "description": "5 Sekunden lang 80 % mehr Schaden und ein größerer Flammenbereich.",
+        "cooldown": 28,
+        "duration": 5,
+        "damageBonus": 0.8,
+        "splashFactor": 1.5
+      },
+      "schleimgolem": {
+        "name": "Schleimkönig",
+        "ability": "schleimflut",
+        "abilityName": "Schleimflut",
+        "description": "Spuckt 3 kleine Schleime und verlangsamt Gegner im Umkreis 3 Sekunden lang um 40 %.",
+        "cooldown": 24,
+        "summon": "schleim",
+        "count": 3,
+        "radius": 3,
+        "slow": 0.4,
+        "duration": 3
+      }
+    },
+    "bot": {
+      "_info": "Bot-Einsatz der Fähigkeiten. skill 0 (Arena 6) .. 1 (Arena 10): Reaktionszeit und Mindestzahl Gegner werden besser.",
+      "reaction": [3.0, 0.6],
+      "minTargets": [3, 2],
+      "towerThreat": 500
+    }
+  }
+}

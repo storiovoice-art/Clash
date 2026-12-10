@@ -29,6 +29,12 @@ import { arena } from '../arenaStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
 import type { ArenaResultData } from './ArenaResultScene';
+import { getConfig } from '../../logic/config';
+import { Rng } from '../../logic/rng';
+import { matchSetup, type MatchSetup } from '../../logic/progress/matchSetup';
+import { computeReward, type Reward } from '../../logic/progress/rewards';
+import { arenaOf } from '../../logic/ladder/elo';
+import { progression } from '../progressStorage';
 
 /** Trank-Flaschen der Zauber (nach Kartensymbol): Bild und Farbe des Effekts. */
 const POTIONS: Record<string, { tex: string; color: number }> = {
@@ -113,6 +119,10 @@ export class BattleScene extends BaseScene {
   private acc = 0;
   private paused = false;
   private ended = false;
+  /** Kartenlevel und Helden beider Seiten */
+  private setup!: MatchSetup;
+  /** Kennung dieses Matches (Münzen genau einmal) */
+  private matchToken = '';
 
   private figures!: FigureLayer;
   private fxPool!: ImagePool;
@@ -179,17 +189,43 @@ export class BattleScene extends BaseScene {
     this.introLayer = null;
     this.timeState = 'normal';
     this.timePulse = null;
+    this.matchToken = `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+    const prog = progression();
+    const allCards = getConfig().cards.map((c) => c.id);
+    const levelRng = new Rng(Math.floor(Math.random() * 1e9));
     if (this.actx) {
       // Arenenmodus: Duell-Regeln, Deck des Gegners und Bot-Stärke aus seiner ELO
       this.mode = 'duel';
       const setup = botSetupForElo(this.actx.opponent.elo);
       this.difficulty = setup.difficulty;
-      this.match = new Match({ mode: 'duel', playerDeck: save.deck, botDeck: this.actx.opponent.deck.length ? this.actx.opponent.deck : undefined });
+      const botDeck = this.actx.opponent.deck.length ? this.actx.opponent.deck : allCards;
+      this.setup = matchSetup(
+        {
+          mode: 'duel',
+          difficulty: this.difficulty,
+          playerLevels: prog.levels(),
+          playerHeroes: [...prog.data.heroes],
+          botDeck,
+          allCardIds: allCards,
+          arena: { botElo: this.actx.opponent.elo, prestige: this.actx.tournament?.prestige },
+        },
+        levelRng,
+      );
+      this.match = new Match({
+        mode: 'duel',
+        playerDeck: save.deck,
+        botDeck: this.actx.opponent.deck.length ? this.actx.opponent.deck : undefined,
+        levels: this.setup.levels,
+      });
       this.bot = new Bot(this.match, 1, setup.difficulty, undefined, { profile: setup.profile, tactics: setup.tactics });
       // Abbruch-Marker: wird die App mitten in der Map beendet, zählt sie beim nächsten Start als Niederlage
       arena().markStart(abortMarkerFor(this.actx));
     } else {
-      this.match = new Match({ mode: this.mode, playerDeck: save.deck });
+      this.setup = matchSetup(
+        { mode: this.mode, difficulty: this.difficulty, playerLevels: prog.levels(), playerHeroes: [...prog.data.heroes], botDeck: allCards, allCardIds: allCards },
+        levelRng,
+      );
+      this.match = new Match({ mode: this.mode, playerDeck: save.deck, levels: this.setup.levels, waveLevels: this.setup.waveLevels });
       this.bot = this.match.modeDef.botActive ? new Bot(this.match, 1, this.difficulty) : null;
     }
     this.acc = 0;
@@ -1267,8 +1303,18 @@ export class BattleScene extends BaseScene {
     vibrate(win ? 'success' : 'error');
     this.tweens.killTweensOf(this.toastText);
     this.toastText.setText(banner).setAlpha(1).setScale(1.3).setFontSize(48);
-    const data: ResultData = { result: r, mode: this.mode, difficulty: this.difficulty, newRecord };
+    // Münzen: vor der Anzeige des Ergebnisses gutschreiben (genau einmal pro Match)
+    const reward = this.payReward(
+      computeReward({ mode: this.mode, difficulty: this.difficulty, winner: r.winner, surrendered: !!r.surrendered, wavesSurvived: r.wavesSurvived }),
+    );
+    const data: ResultData = { result: r, mode: this.mode, difficulty: this.difficulty, newRecord, reward };
     this.time.delayedCall(1800, () => this.scene.start('Result', data));
+  }
+
+  /** Münzen gutschreiben und speichern; liefert die tatsächlich vergebene Belohnung. */
+  private payReward(r: Reward): Reward {
+    const paid = progression().award(this.matchToken, r.total);
+    return paid === r.total ? r : { total: paid, lines: paid > 0 ? r.lines : [] };
   }
 
   /** Ende einer Arena- oder Turnier-Map: Wertung eintragen, Marker löschen, Ergebnis zeigen. Alte Statistik bleibt unberührt. */
@@ -1293,6 +1339,21 @@ export class BattleScene extends BaseScene {
       data.eliminated = res.outcome.decided && !res.outcome.won;
       data.series = { bestOf: res.outcome.series.bestOf, maps: [...res.outcome.series.maps], winners: [...res.outcome.series.winners] };
     } else data.decided = false;
+    data.reward = this.payReward(
+      computeReward({
+        mode: 'duel',
+        difficulty: this.difficulty,
+        winner: r.winner,
+        surrendered: !!r.surrendered,
+        arena: {
+          kind: ctx.kind,
+          arena: arenaOf(ctx.player.elo),
+          seriesWon: ctx.kind === 'tournament' && data.decided && data.seriesWon,
+          champion: data.champion,
+          prestige: ctx.tournament?.prestige,
+        },
+      }),
+    );
     const win = outcome === 'win';
     playSound(win ? 'win' : outcome === 'loss' ? 'lose' : 'click');
     vibrate(win ? 'success' : 'error');

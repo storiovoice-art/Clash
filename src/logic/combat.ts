@@ -43,6 +43,10 @@ export interface Entity {
   dmgScale?: number;
   facing: number; // -1 links, 1 rechts (nur Darstellung)
   lastHitAt: number;
+  /** Kartenlevel (Türme: 1) */
+  level: number;
+  /** Karte, aus der die Einheit stammt (null bei Türmen und Wellen-Einheiten ohne Karte) */
+  cardId: string | null;
 
   // ---- Spezialzustände ----
   /** Restzeit eingefroren (keine Bewegung, kein Angriff) */

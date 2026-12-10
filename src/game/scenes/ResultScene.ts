@@ -6,11 +6,15 @@ import { menuButton, menuPanel, MenuBase, mtxt } from '../menuUi';
 import { keepScreenOn } from '../native';
 import { formatTime, W } from '../ui';
 
+import type { Reward } from '../../logic/progress/rewards';
+
 export interface ResultData {
   result: MatchResult;
   mode: ModeId;
   difficulty: Difficulty;
   newRecord?: boolean;
+  /** Münz-Belohnung dieses Matches */
+  reward?: Reward;
 }
 
 export class ResultScene extends MenuBase {

@@ -1,6 +1,7 @@
 // Überlebens-Wellen: erzeugt immer stärkere Gegnerwellen auf der oberen Seite.
 import type { Match } from './match';
 import type { SurvivalDef } from './types';
+import { survivalWaveLevel } from './progress/botLevels';
 
 export class WaveDirector {
   wave = 0; // Nummer der zuletzt gestarteten Welle
@@ -89,7 +90,7 @@ export class WaveDirector {
       const bx = m.arena.bridges[lane].x;
       const x = Math.min(m.arena.width - 1, Math.max(1, bx + m.rng.range(-1.5, 1.5)));
       const y = 1.5 + (i % 4) * 1.2;
-      m.spawnFormation(1, card.unit!, card.count ?? 1, x, y, { hpScale, dmgScale, waveId: w, deployDelay: 0.6 });
+      m.spawnFormation(1, card.unit!, card.count ?? 1, x, y, { hpScale, dmgScale, waveId: w, deployDelay: 0.6, level: m.waveLevels ? survivalWaveLevel(w) : 1, cardId: id });
     });
   }
 }

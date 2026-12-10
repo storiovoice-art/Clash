@@ -11,6 +11,8 @@ import { menuButton, menuPanel, MenuBase, mtxt } from '../menuUi';
 import { keepScreenOn } from '../native';
 import { W } from '../ui';
 
+import type { Reward } from '../../logic/progress/rewards';
+
 export interface ArenaResultData {
   ctx: ArenaMatchCtx;
   outcome: Outcome;
@@ -23,6 +25,8 @@ export interface ArenaResultData {
   eliminated: boolean;
   /** Serienstand nach der Map (nur Turnier) */
   series?: SeriesState;
+  /** Münz-Belohnung dieses Matches */
+  reward?: Reward;
 }
 
 export class ArenaResultScene extends MenuBase {
