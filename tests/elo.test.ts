@@ -115,7 +115,7 @@ describe('Arena-Fortschritt (Speicher)', () => {
     kv.setItem('knochenkrone.save.v1', '{"deck":[]}');
     const store = new JsonStore(kv);
     const svc = new ArenaService(store);
-    svc.recordLadder('Bot', 0, 'win');
+    svc.recordLadder('x', 'Bot', 0, 'win');
     expect(kv.getItem('knochenkrone.save.v1')).toBe('{"deck":[]}');
     expect(Object.values(KEYS)).not.toContain('knochenkrone.save.v1');
     expect(new ArenaService(store).progress.stats.elo).toBe(15);
@@ -145,7 +145,7 @@ describe('Arena-Fortschritt (Speicher)', () => {
     const kv = new MemoryKV();
     const svc = new ArenaService(new JsonStore(kv));
     svc.markStart({ kind: 'ladder', botId: 'b1', opponent: 'Mork', oppElo: 0, t: 1 });
-    svc.recordLadder('Mork', 0, 'win');
+    svc.recordLadder('b1', 'Mork', 0, 'win');
     svc.markEnd();
     expect(new ArenaService(new JsonStore(kv)).resolveAbort()).toBeNull();
   });

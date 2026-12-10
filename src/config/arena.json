@@ -24,5 +24,298 @@
     { "name": "Himmelsbastion", "accent": "#ffe08a" },
     { "name": "Thron der Knochenkrone", "accent": "#e8b64a" }
   ],
-  "historySize": 20
+  "historySize": 20,
+  "avatar": {
+    "heads": [
+      "König Weißbart",
+      "König Rotbart",
+      "König Schwarzbart",
+      "Junger König",
+      "Alter König",
+      "Prinzessin Blond",
+      "Prinzessin Rotschopf",
+      "Prinzessin Rabenhaar",
+      "Prinzessin Silberhaar",
+      "Prinzessin Braunzopf",
+      "Ritter",
+      "Magier",
+      "Zwerg",
+      "Skelett",
+      "Elfe"
+    ],
+    "headwear": [
+      "Keiner",
+      "Goldkrone",
+      "Silberkrone",
+      "Zackenkrone",
+      "Juwelenkrone",
+      "Spitzhut",
+      "Federhut",
+      "Zaubererhut",
+      "Barett",
+      "Topfhelm",
+      "Hörnerhelm",
+      "Federhelm"
+    ],
+    "accessories": ["Keines", "Schwert", "Axt", "Zepter", "Zauberstab", "Bogen"],
+    "backgrounds": ["#3a2f8a", "#1f5f8a", "#2f7a4a", "#8a2f3a", "#8a6a1f", "#5a2f7a", "#2f6a6a", "#4a4a5a"],
+    "frames": [
+      { "name": "Gold", "color": "#e8b64a" },
+      { "name": "Silber", "color": "#c8d0e0" },
+      { "name": "Bronze", "color": "#c0783a" },
+      { "name": "Kristall", "color": "#8ae0ff" }
+    ]
+  },
+  "emblem": {
+    "shapes": ["Schild", "Kreis", "Banner", "Raute", "Sechseck"],
+    "colors": [
+      ["#b02e3a", "#ffd877"],
+      ["#2e58b0", "#e8eefc"],
+      ["#2e8a4a", "#ffd877"],
+      ["#5a2ea0", "#d8c8ff"],
+      ["#1e1e2a", "#e8b64a"],
+      ["#c06a1a", "#fff0c8"],
+      ["#1a7a8a", "#d8fff8"],
+      ["#7a1a4a", "#ffc8e0"]
+    ],
+    "symbols": ["Schwert", "Krone", "Totenkopf", "Stern", "Flamme", "Mond", "Blitz", "Turm"]
+  },
+  "names": {
+    "maxLength": 16,
+    "syllableStart": [
+      "Thor",
+      "Mor",
+      "Gar",
+      "Bal",
+      "Ul",
+      "Kor",
+      "Vel",
+      "Ar",
+      "Sel",
+      "Dra",
+      "Grim",
+      "Hal",
+      "Is",
+      "Ka",
+      "Lun",
+      "Nor",
+      "Or",
+      "Ra",
+      "Syl",
+      "Ty",
+      "Wen",
+      "Zar",
+      "El",
+      "Fen",
+      "Bro",
+      "Ast",
+      "Ery",
+      "Ky",
+      "Ves",
+      "Qua"
+    ],
+    "syllableMid": ["", "", "a", "e", "i", "o", "an", "or", "en", "il", "ar", "u"],
+    "syllableEnd": [
+      "grim",
+      "dor",
+      "wyn",
+      "mar",
+      "ric",
+      "gast",
+      "lin",
+      "dra",
+      "rim",
+      "thal",
+      "vin",
+      "ra",
+      "nor",
+      "ek",
+      "ian",
+      "ys",
+      "dur",
+      "mund",
+      "hild",
+      "wald",
+      "gard",
+      "mir",
+      "sa",
+      "rok"
+    ],
+    "wordFirst": [
+      "Raben",
+      "Nebel",
+      "Eisen",
+      "Knochen",
+      "Glut",
+      "Frost",
+      "Sturm",
+      "Dorn",
+      "Schatten",
+      "Stein",
+      "Wolfs",
+      "Drachen",
+      "Mond",
+      "Aschen",
+      "Silber",
+      "Grau",
+      "Donner",
+      "Moor",
+      "Kronen",
+      "Funken"
+    ],
+    "wordSecond": [
+      "herz",
+      "klaue",
+      "faust",
+      "zahn",
+      "schwinge",
+      "bart",
+      "auge",
+      "horn",
+      "fluch",
+      "wacht",
+      "brand",
+      "schild",
+      "hauer",
+      "feder",
+      "dorn",
+      "schlag",
+      "mähne",
+      "kralle",
+      "stimme",
+      "zorn"
+    ],
+    "compoundChance": 0.45
+  },
+  "botPool": { "size": 50, "minElo": 0, "maxElo": 5000, "jitter": 25 },
+  "matchmaking": { "spread": 150 },
+  "botStrength": {
+    "_info": "Stützpunkte je Arena (Index 0 = Arena 1 bei 0 ELO, Index 9 = Arena 10 bei 4500 ELO). Dazwischen wird linear interpoliert.",
+    "anchors": {
+      "thinkInterval": [2.0, 1.6, 1.3, 1.05, 0.85, 0.7, 0.6, 0.5, 0.45, 0.4],
+      "reactionTime": [3.0, 2.4, 1.9, 1.5, 1.1, 0.85, 0.65, 0.5, 0.4, 0.3],
+      "startDelay": [14, 12, 11, 10, 8, 7, 7, 6, 6, 5],
+      "mistakeChance": [0.45, 0.35, 0.26, 0.18, 0.12, 0.08, 0.05, 0.03, 0.01, 0],
+      "ignoreThreatChance": [0.4, 0.3, 0.2, 0.12, 0.06, 0.03, 0.02, 0.01, 0, 0],
+      "placementNoise": [2.4, 2.0, 1.6, 1.2, 0.9, 0.7, 0.5, 0.35, 0.25, 0.15],
+      "attackManaThreshold": [4, 5, 6, 6.5, 7, 7, 7, 7.5, 7.5, 7.5],
+      "towerStrikeChance": [0.05, 0.1, 0.15, 0.2, 0.3, 0.3, 0.35, 0.4, 0.4, 0.4],
+      "wasteChance": [0.25, 0.16, 0.1, 0.07, 0.04, 0.02, 0.01, 0, 0, 0],
+      "tactics": [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
+      "deckQuality": [0, 0.15, 0.3, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1]
+    },
+    "_tactics": "Ab diesem Taktik-Wert (0 bis 1) nutzt der Bot die Fähigkeit.",
+    "tacticThresholds": {
+      "counterPick": 0.2,
+      "spells": 0.25,
+      "smartLanes": 0.3,
+      "leadPrediction": 0.35,
+      "counterPush": 0.35,
+      "holdForExpensive": 0.4,
+      "preciseSpells": 0.6,
+      "doubleManaAggro": 0.6,
+      "trackOpponentMana": 0.9,
+      "laneSwitch": 0.65,
+      "doubleAttack": 0.7,
+      "cardMemory": 0.75
+    }
+  },
+  "archetypes": [
+    {
+      "id": "nahkampf",
+      "name": "Nur Nahkampf",
+      "tier": 1,
+      "deck": ["ritter", "riese", "graeber", "geist", "rammbock", "schleimgolem", "skelett", "koboldfass"]
+    },
+    {
+      "id": "zauberkiste",
+      "name": "Zauberkiste",
+      "tier": 1,
+      "deck": ["flammentopf", "blitztrank", "eistrank", "wuttrank", "klonzauber", "skelett", "ritter", "geist"]
+    },
+    {
+      "id": "kleinkram",
+      "name": "Kleinkram",
+      "tier": 1,
+      "deck": ["skelett", "koboldfass", "fledermausschwarm", "armbrustschuetze", "wuttrank", "klonzauber", "geist", "schwarzskelett"]
+    },
+    {
+      "id": "bauherr",
+      "name": "Bauherr",
+      "tier": 1,
+      "deck": ["knochenturm", "kanonenturm", "eistrank", "klonzauber", "wuttrank", "skelett", "hexe", "graeber"]
+    },
+    {
+      "id": "schwarm",
+      "name": "Schwarm",
+      "tier": 2,
+      "deck": ["skelettarmee", "koboldfass", "fledermausschwarm", "skelett", "babydrache", "ritter", "flammentopf", "steinkatapult"]
+    },
+    {
+      "id": "tank",
+      "name": "Tank mit Unterstützung",
+      "tier": 2,
+      "deck": ["riese", "babydrache", "magier", "skelettarmee", "ritter", "armbrustschuetzin", "flammentopf", "skelett"]
+    },
+    {
+      "id": "belagerung",
+      "name": "Fernkampf-Belagerung",
+      "tier": 2,
+      "deck": ["steinkatapult", "knochenturm", "ritter", "armbrustschuetzin", "skelett", "hexe", "flammentopf", "kanonenturm"]
+    },
+    {
+      "id": "luft",
+      "name": "Luftangriff",
+      "tier": 2,
+      "deck": ["drache", "babydrache", "fledermausschwarm", "armbrustschuetzin", "ritter", "skelett", "wuttrank", "blitztrank"]
+    },
+    {
+      "id": "zyklus",
+      "name": "Schneller Zyklus",
+      "tier": 2,
+      "deck": ["skelett", "fledermausschwarm", "armbrustschuetze", "koboldfass", "ritter", "schwarzskelett", "babydrache", "blitztrank"]
+    },
+    {
+      "id": "turmjaeger",
+      "name": "Turmjäger",
+      "tier": 2,
+      "deck": ["rammbock", "graeber", "geist", "koboldfass", "skelett", "armbrustschuetzin", "babydrache", "flammentopf"]
+    },
+    {
+      "id": "schwarm",
+      "name": "Schwarm",
+      "tier": 3,
+      "deck": ["skelettarmee", "koboldfass", "fledermausschwarm", "babydrache", "drache", "ritter", "flammentopf", "steinkatapult"]
+    },
+    {
+      "id": "tank",
+      "name": "Tank mit Unterstützung",
+      "tier": 3,
+      "deck": ["schleimgolem", "babydrache", "drache", "skelettarmee", "ritter", "skelett", "flammentopf", "steinkatapult"]
+    },
+    {
+      "id": "belagerung",
+      "name": "Fernkampf-Belagerung",
+      "tier": 3,
+      "deck": ["steinkatapult", "knochenturm", "ritter", "skelettarmee", "babydrache", "armbrustschuetzin", "flammentopf", "magier"]
+    },
+    {
+      "id": "luft",
+      "name": "Luftangriff",
+      "tier": 3,
+      "deck": ["drache", "babydrache", "fledermausschwarm", "magier", "ritter", "steinkatapult", "flammentopf", "skelett"]
+    },
+    {
+      "id": "zyklus",
+      "name": "Schneller Zyklus",
+      "tier": 3,
+      "deck": ["skelett", "fledermausschwarm", "armbrustschuetze", "ritter", "babydrache", "steinkatapult", "koboldfass", "flammentopf"]
+    },
+    {
+      "id": "turmjaeger",
+      "name": "Turmjäger",
+      "tier": 3,
+      "deck": ["rammbock", "graeber", "ritter", "babydrache", "drache", "skelettarmee", "flammentopf", "koboldfass"]
+    }
+  ]
 }

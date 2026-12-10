@@ -21,8 +21,54 @@ interface LaneThreat {
   avgSpeed: number;
 }
 
+/** Taktische Fähigkeiten. Die alten Stufen (Einfach/Mittel/Schwer) behalten ihr bisheriges Verhalten. */
+export interface BotTactics {
+  /** Bei der Abwehr die passende Konterkarte wählen (sonst einfach die erste bezahlbare) */
+  counterPick: boolean;
+  /** Zauber gezielt einsetzen */
+  spells: boolean;
+  /** Mindest-Mehrwert eines Zaubers über seinen Kosten (kleiner = mutiger) */
+  spellExtra: number;
+  /** Angriffsbahn nach Turm-Leben wählen */
+  smartLanes: boolean;
+  /** Angriffe gelegentlich ungezielt platzieren */
+  sloppyAttack: boolean;
+  /** Mana für eine lange gehaltene teure Karte sparen */
+  holdForExpensive: boolean;
+  /** Anteil der Angriffe mit Koboldfass/Gräber direkt an einen Turm */
+  towerStrikeChance: number;
+  /** Chance je Überlegung, Mana zu verschwenden (zufällige Karte, unnötiger Zauber) */
+  wasteChance: number;
+  /** Bahn wechseln, wenn der Gegner eine Seite stark verteidigt */
+  laneSwitch: boolean;
+  /** Mana sparen und Tank plus Unterstützung auf einmal spielen */
+  doubleAttack: boolean;
+  /** Gespielte Karten des Gegners und ihren Umlauf merken */
+  cardMemory: boolean;
+  /** In der Doppel-Mana-Phase aggressiver angreifen */
+  doubleManaAggro: boolean;
+}
+
+export function tacticsForDifficulty(d: Difficulty): BotTactics {
+  return {
+    counterPick: true,
+    spells: d !== 'easy',
+    spellExtra: d === 'hard' ? 1 : 2,
+    smartLanes: d !== 'easy',
+    sloppyAttack: d === 'easy',
+    holdForExpensive: d !== 'easy',
+    towerStrikeChance: d === 'easy' ? 0.1 : d === 'medium' ? 0.3 : 0.4,
+    wasteChance: 0,
+    laneSwitch: false,
+    doubleAttack: false,
+    cardMemory: false,
+    doubleManaAggro: false,
+  };
+}
+
 export class Bot {
   readonly profile: BotProfile;
+  readonly tactics: BotTactics;
   private rng: Rng;
   private thinkTimer = 0.5;
   private threatSeen: [number | null, number | null] = [null, null];
@@ -33,6 +79,9 @@ export class Bot {
   private lastDefendLane: 0 | 1 | null = null;
   /** Seit wann eine Karte auf der Hand liegt (für den Kartenumlauf). */
   private heldSince = new Map<string, number>();
+  /** Öffentlich gesehene Karten des Gegners und die letzten Ausspielungen (Kartengedächtnis). */
+  private oppSeen = new Set<string>();
+  private oppRecent: string[] = [];
   playsMade = 0;
 
   constructor(
@@ -40,8 +89,10 @@ export class Bot {
     readonly team: Team,
     readonly difficulty: Difficulty,
     seed?: number,
+    custom?: { profile: BotProfile; tactics: BotTactics },
   ) {
-    this.profile = match.config.balance.bot[difficulty];
+    this.profile = custom?.profile ?? match.config.balance.bot[difficulty];
+    this.tactics = custom?.tactics ?? tacticsForDifficulty(difficulty);
     this.rng = new Rng(seed ?? Math.floor(Math.random() * 1e9));
     this.oppManaEstimate = match.config.balance.mana.start;
   }
@@ -59,6 +110,10 @@ export class Bot {
     for (const ev of events) {
       if (ev.type === 'cardPlayed' && ev.team === this.opp) {
         this.oppManaEstimate = Math.max(0, this.oppManaEstimate - ev.cost);
+        this.oppSeen.add(ev.cardId);
+        this.oppRecent.push(ev.cardId);
+        // Eine gerade gespielte Karte kommt erst nach vier weiteren Ausspielungen zurück auf die Hand
+        if (this.oppRecent.length > this.match.config.balance.match.handSize) this.oppRecent.shift();
       }
     }
   }
@@ -222,15 +277,24 @@ export class Bot {
     }
 
     // 2. Zauber-Gelegenheiten
-    if (this.difficulty !== 'easy' && this.trySpell()) return;
+    if (this.tactics.spells && this.trySpell()) return;
+
+    // Schwache Bots verschwenden ab und zu Mana (zufällige Karte, unnötiger Zauber)
+    if (this.tactics.wasteChance > 0 && this.mana >= 4 && this.rng.chance(this.tactics.wasteChance) && this.wasteMana()) return;
 
     // 3. Angreifen / Mana nicht verschwenden (ohne gegnerische Türme, z. B. Überleben: nur verteidigen)
     if (!m.entities.some((e) => e.kind === 'tower' && e.team === this.opp && e.alive)) return;
     const threatTotal = threats[0].value + threats[1].value;
     let threshold = this.profile.attackManaThreshold;
     if (this.profile.trackOpponentMana && this.oppManaEstimate <= 3) threshold = Math.min(threshold, 6);
+    const doubleMana = this.tactics.doubleManaAggro && m.currentManaMultiplier > 1.01;
+    if (doubleMana) threshold = Math.min(threshold, 7);
     if (threatTotal < 1 && (this.mana >= threshold || this.mana >= max - 0.3)) {
-      if (this.attack()) return;
+      if (this.attack()) {
+        // Doppelangriff: direkt Unterstützung hinterher, solange das Mana reicht
+        if ((this.tactics.doubleAttack || doubleMana) && this.push) this.support(true);
+        return;
+      }
     }
     if (threatTotal < 1 && this.mana >= max - 0.3 && this.playFiller()) return;
     // Spezialkarten nicht ewig auf der Hand behalten (volle Leiste oder lange gehalten)
@@ -258,13 +322,16 @@ export class Bot {
     if (!options.length) return false;
     const urgent = (t.front?.y ?? 0) >= 20;
     // Auf eine lange gehaltene teure Karte sparen, solange es nicht brennt
-    if (!urgent && this.difficulty !== 'easy') {
+    if (!urgent && this.tactics.holdForExpensive) {
       const hand = this.match.players[this.team].deck.hand.map((id) => this.match.card(id));
       const waiting = hand.some((c) => c.type !== 'spell' && this.heldFor(c.id) > 20 && c.cost > this.mana && !options.some((o) => o.card.id === c.id));
       if (waiting && !options.some((o) => this.heldFor(o.card.id) > 20 && this.scoreDefense(o.card, t) > -50)) return false;
     }
     let choice: { card: CardDef; index: number } | null = null;
-    if (this.rng.chance(this.profile.mistakeChance)) {
+    if (!this.tactics.counterPick) {
+      // Ohne Konterwahl: einfach die erste bezahlbare Karte (außer Wut/Klon)
+      choice = options.find((o) => o.card.type !== 'spell' || (o.card.spell!.effect ?? 'damage') === 'damage') ?? null;
+    } else if (this.rng.chance(this.profile.mistakeChance)) {
       choice = this.rng.pick(options);
     } else {
       let best = -Infinity;
@@ -318,7 +385,7 @@ export class Bot {
     const m = this.match;
     const options = this.affordable().filter((o) => o.card.type === 'spell');
     if (!options.length) return false;
-    const extra = this.difficulty === 'hard' ? 1 : 2;
+    const extra = this.tactics.spellExtra;
     for (const o of options) {
       const sp = o.card.spell!;
       const effect = sp.effect ?? 'damage';
@@ -424,14 +491,25 @@ export class Bot {
   }
 
   private chooseAttackLane(): 0 | 1 {
-    if (this.difficulty === 'easy') return this.rng.int(2) as 0 | 1;
+    if (!this.tactics.smartLanes) return this.rng.int(2) as 0 | 1;
     const towers = this.match.entities.filter((e) => e.kind === 'tower' && e.team === this.opp && e.towerRole === 'guard');
     const hpOf = (lane: 0 | 1) => {
       const t = towers.find((x) => x.lane === lane);
       return t && t.alive ? t.hp : -1; // gefallener Turm: Weg zum Thron ist frei
     };
-    const h0 = hpOf(0);
-    const h1 = hpOf(1);
+    let h0 = hpOf(0);
+    let h1 = hpOf(1);
+    if (this.tactics.laneSwitch) {
+      // Bahn wechseln, wo der Gegner gerade stark verteidigt (sichtbare Einheiten und Gebäude auf seiner Seite)
+      const def: [number, number] = [0, 0];
+      for (const e of this.match.entities) {
+        if (!e.alive || e.team !== this.opp || e.kind === 'tower' || !isTargetable(e)) continue;
+        if (this.local(e).y > this.match.arena.riverTop) continue;
+        def[this.match.arena.laneOf(e.x)] += this.unitValue(e);
+      }
+      if (h0 >= 0) h0 += def[0] * 250;
+      if (h1 >= 0) h1 += def[1] * 250;
+    }
     if (Math.abs(h0 - h1) < 200) return this.rng.int(2) as 0 | 1;
     return h0 < h1 ? 0 : 1;
   }
@@ -439,8 +517,19 @@ export class Bot {
   private attack(): boolean {
     const a = this.match.arena;
     // Koboldfass/Gräber ab und zu gezielt an einen Turm, sonst normale Angriffe mit großen Karten
-    if (this.rng.chance(this.difficulty === 'easy' ? 0.1 : this.difficulty === 'medium' ? 0.3 : 0.4) && this.towerStrike()) return true;
-    const options = this.affordable().filter((o) => o.card.type === 'troop' && placementOf(o.card) !== 'anywhere');
+    if (this.rng.chance(this.tactics.towerStrikeChance) && this.towerStrike()) return true;
+    let options = this.affordable().filter((o) => o.card.type === 'troop' && placementOf(o.card) !== 'anywhere');
+    if (this.tactics.cardMemory && options.length > 1) {
+      // Kartengedächtnis: Schwärme zurückhalten, solange ein gesehener Flächenzauber auf der Hand sein könnte
+      const spellReady = [...this.oppSeen].some((id) => {
+        const c = this.match.config.cardById[id];
+        return c?.type === 'spell' && (c.spell!.effect ?? 'damage') === 'damage' && !this.oppRecent.includes(id);
+      });
+      if (spellReady) {
+        const noSwarm = options.filter((o) => !this.isSwarm(o.card));
+        if (noSwarm.length) options = noSwarm;
+      }
+    }
     if (!options.length) return this.towerStrike();
     if (!options.length) return false;
     const lane = this.chooseAttackLane();
@@ -457,7 +546,7 @@ export class Bot {
       const u = units[pick.card.unit!];
       lp = u.range >= 6 ? { x: laneX + (lane === 0 ? 1 : -1), y: a.height - 4 } : { x: laneX, y: a.riverBottom + 1 };
     }
-    if (this.difficulty === 'easy' && this.rng.chance(this.profile.mistakeChance)) {
+    if (this.tactics.sloppyAttack && this.rng.chance(this.profile.mistakeChance)) {
       pick = this.rng.pick(options);
       lp = { x: this.rng.range(1, a.width - 1), y: this.rng.range(a.riverBottom + 1, a.height - 1) };
     }
@@ -473,11 +562,26 @@ export class Bot {
     if (value >= 2.5) this.push = { lane, until: this.match.time + 10 };
   }
 
-  private support(): boolean {
+  private isSwarm(card: CardDef): boolean {
+    const u = card.unit ? this.match.config.units[card.unit] : null;
+    return !!u && (card.count ?? 1) >= 3 && u.hp < 400;
+  }
+
+  /** Schwache Bots: Mana verschwenden (zufällige Karte an zufälliger Stelle oder ein Zauber ins Leere). */
+  private wasteMana(): boolean {
+    const options = this.affordable();
+    if (!options.length) return false;
+    const o = this.rng.pick(options);
+    const a = this.match.arena;
+    const lp = o.card.type === 'spell' ? { x: this.rng.range(2, a.width - 2), y: this.rng.range(3, a.riverTop) } : { x: this.rng.range(1, a.width - 1), y: this.rng.range(a.riverBottom + 1, a.height - 1) };
+    return this.playLocal(o.index, o.card, lp);
+  }
+
+  private support(immediate = false): boolean {
     const m = this.match;
     const a = m.arena;
     const push = this.push!;
-    const reserve = this.profile.trackOpponentMana && this.oppManaEstimate >= 7 ? 3 : 0;
+    const reserve = !immediate && this.profile.trackOpponentMana && this.oppManaEstimate >= 7 ? 3 : 0;
     const own = m.entities.filter((e) => e.alive && e.team === this.team && e.kind === 'unit' && a.laneOf(e.x) === push.lane);
     if (!own.length) return false;
     let leader = own[0];
