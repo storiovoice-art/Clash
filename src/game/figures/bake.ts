@@ -68,7 +68,7 @@ function shapePath(ctx: Ctx, s: Shape): void {
   }
 }
 
-function bounds(s: Shape): [number, number, number, number] {
+export function bounds(s: Shape): [number, number, number, number] {
   switch (s.s) {
     case 'ell': {
       const r = Math.max(s.rx, s.ry);

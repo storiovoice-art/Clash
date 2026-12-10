@@ -4,6 +4,8 @@ import tipsData from '../../config/tips.json';
 import { backgroundTasks, canvasTexture, drawEmblem, iconTasks, M } from '../art';
 import { textureTasks } from '../icons';
 import { figureTasks } from '../figures/bake';
+import { emoteTasks } from '../emotes/emoteBake';
+import { loadSave } from '../storage';
 import { mtxt, setPageBackground } from '../menuUi';
 import { H, RENDER_SCALE, W } from '../ui';
 
@@ -72,7 +74,7 @@ export class LoadingScene extends Phaser.Scene {
     this.tip.setText(tips[this.tipOrder[0]] ?? '');
     this.time.addEvent({ delay: TIP_MS, loop: true, callback: () => this.nextTip() });
 
-    this.tasks = [...textureTasks(this), ...backgroundTasks(this), ...iconTasks(this), ...figureTasks(this)];
+    this.tasks = [...textureTasks(this), ...backgroundTasks(this), ...iconTasks(this), ...figureTasks(this), ...emoteTasks(this, loadSave().settings.effects)];
     this.drawBar(0);
   }
 

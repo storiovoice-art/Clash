@@ -22,6 +22,7 @@ import { embedTexture, glassTexture, type TimeState } from '../hudArt';
 import { ChatSession } from '../../logic/chat/chatSession';
 import { getChatConfig, type ChatItem } from '../../logic/chat/chatConfig';
 import { ChatUi } from '../chatUi';
+import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
 import { chatSettings } from '../chatStorage';
 import { arena } from '../arenaStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
@@ -537,6 +538,7 @@ export class BattleScene extends BaseScene {
   /** Chat-Sitzung und Button/Panel. Rein kosmetisch: liest nur Ereignisse, verändert nichts am Match. */
   private setupChat(): void {
     const cs = chatSettings();
+    ensureEmotes(this, this.fx);
     this.chat = new ChatSession({
       botOpponent: this.match.modeDef.botActive && this.mode !== 'practice' && this.mode !== 'survival',
       botReactions: cs.botReactions,
@@ -552,7 +554,7 @@ export class BattleScene extends BaseScene {
       setMuted: (on) => {
         this.chat.muted = on;
       },
-      preview: () => null,
+      preview: (id) => emotePreview(this, id, this.fx),
       onOpen: () => this.deselect(),
     });
     this.chatUi.setShown(cs.showButton);
