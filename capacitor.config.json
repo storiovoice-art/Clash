@@ -1,0 +1,14 @@
+{
+  "appId": "de.knochenkrone.arena",
+  "appName": "Knochenkrone",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#120f18"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": true,
+      "backgroundColor": "#00000000"
+    }
+  }
+}

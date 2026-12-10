@@ -1,0 +1,76 @@
+name: Android-APK bauen
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Tests (Mana, Kampf, Zielwahl, Sieg-Regeln, Bot, Simulation)
+        run: npm test
+
+      - name: Web-Spiel bauen
+        run: npm run build
+
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+
+      - name: Capacitor synchronisieren
+        run: npx cap sync android
+
+      - name: APK bauen (Debug-signiert)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: APK umbenennen
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Knochenkrone-Arena.apk
+
+      - name: APK als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Knochenkrone-Arena-APK
+          path: Knochenkrone-Arena.apk
+          retention-days: 30
+
+      - name: Release mit APK anlegen (nur Hauptzweig)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" Knochenkrone-Arena.apk \
+            --target "${{ github.sha }}" \
+            --title "Knochenkrone: Arena – Build ${{ github.run_number }}" \
+            --notes "Automatisch gebaute, mit dem Debug-Schlüssel signierte APK. Herunterladen, auf dem Handy öffnen und installieren." \
+            --latest

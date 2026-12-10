@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sim": "vitest run tests/simulation.test.ts",
-    "icons": "node scripts/make-icons.mjs",
+    "icons": "node scripts/make-icons.cjs",
     "android": "npm run build && npx cap sync android"
   },
   "dependencies": {

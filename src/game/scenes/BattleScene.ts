@@ -1,0 +1,825 @@
+import Phaser from 'phaser';
+import { Bot } from '../../logic/bot';
+import type { Entity } from '../../logic/combat';
+import { Match, type MatchEvent } from '../../logic/match';
+import type { Difficulty, ModeId } from '../../logic/types';
+import { createCardView, type CardView } from '../cardView';
+import { vibrate } from '../native';
+import { playSound, unlockAudio } from '../sound';
+import { loadSave, persist } from '../storage';
+import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
+import type { ResultData } from './ResultScene';
+
+interface BattleData {
+  mode: ModeId;
+  difficulty: Difficulty;
+}
+
+interface UnitView {
+  img: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image | null;
+  size: number;
+  bump: number;
+}
+
+interface TowerView {
+  img: Phaser.GameObjects.Image;
+  hpText: Phaser.GameObjects.Text;
+  lastHp: number;
+  destroyed: boolean;
+  size: number;
+}
+
+class ImagePool {
+  private free: Phaser.GameObjects.Image[] = [];
+  constructor(private scene: Phaser.Scene) {}
+  get(tex: string): Phaser.GameObjects.Image {
+    const img = this.free.pop() ?? this.scene.add.image(0, 0, tex);
+    img.setTexture(tex).setVisible(true).setActive(true).setAlpha(1).setScale(1).setAngle(0).clearTint();
+    return img;
+  }
+  release(img: Phaser.GameObjects.Image): void {
+    img.setVisible(false).setActive(false);
+    this.free.push(img);
+  }
+}
+
+const LOGIC_DT = 1 / 60;
+const TOP_BAR = 56;
+const PANEL_TOP = 1052;
+const DEPTH_UI = 10000;
+
+export class BattleScene extends BaseScene {
+  private match!: Match;
+  private bot: Bot | null = null;
+  private mode: ModeId = 'duel';
+  private difficulty: Difficulty = 'medium';
+  private T = 33;
+  private ox = 0;
+  private oy = 0;
+  private acc = 0;
+  private paused = false;
+  private ended = false;
+
+  private unitPool!: ImagePool;
+  private fxPool!: ImagePool;
+  private projPool!: ImagePool;
+  private views = new Map<number, UnitView>();
+  private towerViews = new Map<number, TowerView>();
+  private projViews = new Map<number, Phaser.GameObjects.Image>();
+  private spellMarkers: { img: Phaser.GameObjects.Image; until: number }[] = [];
+  private bars!: Phaser.GameObjects.Graphics;
+  private overlay!: Phaser.GameObjects.Graphics;
+  private ghost!: Phaser.GameObjects.Image;
+  private ghostRing!: Phaser.GameObjects.Graphics;
+
+  private handViews: CardView[] = [];
+  private nextView!: CardView;
+  private manaG!: Phaser.GameObjects.Graphics;
+  private manaText!: Phaser.GameObjects.Text;
+  private manaMult!: Phaser.GameObjects.Text;
+  private timerText!: Phaser.GameObjects.Text;
+  private subText!: Phaser.GameObjects.Text;
+  private crownTexts: Phaser.GameObjects.Text[] = [];
+  private toastText!: Phaser.GameObjects.Text;
+  private pauseLayer: Phaser.GameObjects.Container | null = null;
+
+  private selected: number | null = null;
+  private dragging = false;
+  private dragStart = { x: 0, y: 0 };
+  private reselect = false;
+  private lastSecond = -1;
+
+  constructor() {
+    super('Battle');
+  }
+
+  create(data: BattleData): void {
+    this.setupCamera();
+    this.mode = data.mode ?? 'duel';
+    this.difficulty = data.difficulty ?? 'medium';
+    const save = loadSave();
+    this.match = new Match({ mode: this.mode, playerDeck: save.deck });
+    this.bot = this.match.modeDef.botActive ? new Bot(this.match, 1, this.difficulty) : null;
+    this.acc = 0;
+    this.paused = false;
+    this.ended = false;
+    this.views = new Map();
+    this.towerViews = new Map();
+    this.projViews = new Map();
+    this.spellMarkers = [];
+    this.handViews = [];
+    this.crownTexts = [];
+    this.selected = null;
+    this.dragging = false;
+    this.pauseLayer = null;
+    this.lastSecond = -1;
+
+    const a = this.match.arena;
+    this.T = Math.floor(Math.min(W / a.width, (PANEL_TOP - TOP_BAR - 6) / a.height));
+    this.ox = Math.round((W - a.width * this.T) / 2);
+    this.oy = TOP_BAR + Math.round((PANEL_TOP - TOP_BAR - a.height * this.T) / 2);
+
+    this.unitPool = new ImagePool(this);
+    this.fxPool = new ImagePool(this);
+    this.projPool = new ImagePool(this);
+
+    this.drawArena();
+    this.overlay = this.add.graphics().setDepth(50);
+    this.bars = this.add.graphics().setDepth(5000);
+    this.ghost = this.add.image(0, 0, 'icon_skull').setDepth(6000).setAlpha(0.7).setVisible(false);
+    this.ghostRing = this.add.graphics().setDepth(5990);
+    this.createTowers();
+    this.createHud();
+    this.createHand();
+    this.setupInput();
+
+    if (this.mode === 'practice') this.toast('Übungsmodus: Probiere deine Karten aus!');
+    else if (this.mode === 'survival') this.toast('Halte die Wellen auf!');
+    else this.toast('Zerstöre die gegnerischen Türme!');
+  }
+
+  // ---------- Koordinaten ----------
+
+  private sx(x: number): number {
+    return this.ox + x * this.T;
+  }
+  private sy(y: number): number {
+    return this.oy + y * this.T;
+  }
+  private toWorld(px: number, py: number): { x: number; y: number } {
+    const x = (px - this.ox) / this.T;
+    const y = (py - this.oy) / this.T;
+    return { x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2 };
+  }
+
+  // ---------- Aufbau ----------
+
+  private drawArena(): void {
+    const a = this.match.arena;
+    const T = this.T;
+    const g = this.add.graphics().setDepth(0);
+    g.fillStyle(0x17131d, 1);
+    g.fillRect(0, 0, W, H);
+    // Steinrahmen
+    g.fillStyle(0x3a3346, 1);
+    g.fillRoundedRect(this.ox - 12, this.oy - 12, a.width * T + 24, a.height * T + 24, 14);
+    g.fillStyle(0x2a2433, 1);
+    g.fillRoundedRect(this.ox - 6, this.oy - 6, a.width * T + 12, a.height * T + 12, 10);
+    // Gras-Schachbrett
+    for (let y = 0; y < a.height; y++) {
+      for (let x = 0; x < a.width; x++) {
+        const even = (x + y) % 2 === 0;
+        const own = y >= a.riverBottom;
+        const base = own ? (even ? 0x4f7d3c : 0x578744) : even ? 0x4a7538 : 0x527f40;
+        g.fillStyle(base, 1);
+        g.fillRect(this.sx(x), this.sy(y), T, T);
+      }
+    }
+    // Wege
+    g.fillStyle(0xa08a5e, 0.35);
+    for (const b of a.bridges) {
+      g.fillRoundedRect(this.sx(b.x - 0.8), this.sy(5), 1.6 * T, (a.height - 10) * T, 10);
+    }
+    g.fillRoundedRect(this.sx(3.5), this.sy(2.4), 11 * T, 1.4 * T, 10);
+    g.fillRoundedRect(this.sx(3.5), this.sy(a.height - 3.8), 11 * T, 1.4 * T, 10);
+    // Fluss
+    g.fillStyle(0x2c6aa0, 1);
+    g.fillRect(this.sx(0), this.sy(a.riverTop), a.width * T, (a.riverBottom - a.riverTop) * T);
+    g.fillStyle(0x3d84c0, 1);
+    g.fillRect(this.sx(0), this.sy(a.riverTop) + 4, a.width * T, (a.riverBottom - a.riverTop) * T - 8);
+    g.lineStyle(2, 0x9fd0f0, 0.5);
+    for (let i = 0; i < 9; i++) {
+      const wx = this.sx(i * 2 + 0.5);
+      const wy = this.sy(a.riverTop + 0.7 + (i % 2) * 0.6);
+      g.beginPath();
+      g.arc(wx, wy, T * 0.35, Math.PI * 1.1, Math.PI * 1.9);
+      g.strokePath();
+    }
+    // Ufer
+    g.fillStyle(0x6a5a3a, 1);
+    g.fillRect(this.sx(0), this.sy(a.riverTop) - 3, a.width * T, 4);
+    g.fillRect(this.sx(0), this.sy(a.riverBottom) - 1, a.width * T, 4);
+    // Brücken
+    for (const b of a.bridges) {
+      const x0 = this.sx(b.x - b.halfWidth);
+      const y0 = this.sy(a.riverTop - 0.35);
+      const bw = b.halfWidth * 2 * T;
+      const bh = (a.riverBottom - a.riverTop + 0.7) * T;
+      g.fillStyle(0x000000, 0.3);
+      g.fillRect(x0 + 4, y0 + 4, bw, bh);
+      g.fillStyle(0x8a5e32, 1);
+      g.fillRect(x0, y0, bw, bh);
+      g.lineStyle(2, 0x5a3a1a, 1);
+      for (let yy = y0 + 8; yy < y0 + bh; yy += 10) g.lineBetween(x0, yy, x0 + bw, yy);
+      g.fillStyle(0x5a3a1a, 1);
+      g.fillRect(x0 - 3, y0, 6, bh);
+      g.fillRect(x0 + bw - 3, y0, 6, bh);
+    }
+    // Mittellinie der Spielerhälfte (Hinweis auf Platzierbereich)
+    g.lineStyle(2, 0xffffff, 0.08);
+    g.strokeRect(this.sx(a.margin), this.sy(a.riverBottom + a.margin), (a.width - 2 * a.margin) * T, (a.height - a.riverBottom - 2 * a.margin) * T);
+  }
+
+  private createTowers(): void {
+    for (const e of this.match.entities) {
+      if (e.kind !== 'tower') continue;
+      const tex = `tower_${e.towerRole}_${e.team}`;
+      const size = e.radius * 2 * this.T * (e.towerRole === 'throne' ? 1.35 : 1.5);
+      const img = this.add.image(this.sx(e.x), this.sy(e.y), tex).setDisplaySize(size, size).setDepth(100 + this.sy(e.y));
+      // Gegner-Türme (oben): Balken unter dem Turm, damit nichts von der Leiste verdeckt wird
+      const textY = e.team === 0 ? this.sy(e.y) - size / 2 - 22 : this.sy(e.y) + size / 2 + 20;
+      const hpText = txt(this, this.sx(e.x), textY, String(e.hp), 15, '#ffffff', { stroke: true }).setDepth(5001);
+      this.towerViews.set(e.id, { img, hpText, lastHp: e.hp, destroyed: false, size });
+    }
+  }
+
+  private createHud(): void {
+    const g = this.add.graphics().setDepth(DEPTH_UI);
+    g.fillStyle(0x0e0b12, 0.92);
+    g.fillRect(0, 0, W, TOP_BAR);
+    g.lineStyle(2, C.goldDark, 1);
+    g.lineBetween(0, TOP_BAR, W, TOP_BAR);
+    this.timerText = txt(this, W / 2, 22, '3:00', 30, C.text, { stroke: true }).setDepth(DEPTH_UI + 1);
+    this.subText = txt(this, W / 2, 46, '', 13, C.textDim, { bold: false }).setDepth(DEPTH_UI + 1);
+    const timed = this.match.modeDef.timed;
+    if (this.mode !== 'survival' && this.mode !== 'practice') {
+      this.add.image(28, 28, 'crown').setDisplaySize(30, 28).setTint(C.player).setDepth(DEPTH_UI + 1);
+      this.crownTexts.push(txt(this, 50, 28, 'Du: 0', 22, '#9cc8ff', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+      this.add.image(476, 28, 'crown').setDisplaySize(30, 28).setTint(C.enemy).setDepth(DEPTH_UI + 1);
+      this.crownTexts.push(txt(this, 498, 28, 'Bot: 0', 22, '#ffaaa0', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+    } else {
+      this.crownTexts.push(txt(this, 20, 28, '', 20, C.textGold, { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+    }
+    void timed;
+    const pb = button(this, W - 38, 28, 60, 44, 'II', () => this.togglePause(), { size: 22 });
+    pb.setDepth(DEPTH_UI + 2);
+    this.toastText = txt(this, W / 2, this.sy(this.match.arena.centerY), '', 30, C.textGold, { stroke: true, wrap: 600 }).setDepth(DEPTH_UI + 5).setAlpha(0);
+  }
+
+  private createHand(): void {
+    const g = this.add.graphics().setDepth(DEPTH_UI);
+    g.fillStyle(0x0e0b12, 0.96);
+    g.fillRect(0, PANEL_TOP, W, H - PANEL_TOP);
+    g.lineStyle(2, C.goldDark, 1);
+    g.lineBetween(0, PANEL_TOP, W, PANEL_TOP);
+    const p = this.match.players[0];
+    const cw = 148;
+    const ch = 150;
+    const cy = PANEL_TOP + 10 + ch / 2;
+    for (let i = 0; i < 4; i++) {
+      const x = 100 + i * (cw + 5) + cw / 2;
+      const v = createCardView(this, x, cy, cw, ch, this.match.card(p.deck.hand[i]));
+      v.setDepth(DEPTH_UI + 2);
+      v.setInteractive(new Phaser.Geom.Rectangle(-cw / 2, -ch / 2, cw, ch), Phaser.Geom.Rectangle.Contains);
+      v.on('pointerdown', (ptr: Phaser.Input.Pointer) => this.onCardDown(i, ptr));
+      this.handViews.push(v);
+    }
+    txt(this, 48, PANEL_TOP + 20, 'Nächste', 14, C.textDim).setDepth(DEPTH_UI + 1);
+    this.nextView = createCardView(this, 48, PANEL_TOP + 86, 78, 96, this.match.card(p.deck.next), { showName: false });
+    this.nextView.setDepth(DEPTH_UI + 1).setAlpha(0.85);
+
+    this.manaG = this.add.graphics().setDepth(DEPTH_UI + 1);
+    this.add.image(48, H - 36, 'mana_drop').setDisplaySize(52, 52).setDepth(DEPTH_UI + 2);
+    this.manaText = txt(this, 48, H - 32, '5', 24, '#ffffff', { stroke: true }).setDepth(DEPTH_UI + 3);
+    this.manaMult = txt(this, W - 16, H - 62, '', 15, '#e0b0ff', { origin: [1, 0.5], stroke: true }).setDepth(DEPTH_UI + 3);
+  }
+
+  // ---------- Eingabe ----------
+
+  private setupInput(): void {
+    this.input.on('pointermove', (ptr: Phaser.Input.Pointer) => {
+      const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
+      if (this.dragging) this.updateGhost(wp.x, wp.y);
+    });
+    this.input.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+      const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
+      if (this.dragging && this.selected !== null) {
+        this.dragging = false;
+        if (wp.y < PANEL_TOP && wp.y > TOP_BAR) {
+          this.tryPlay(this.selected, wp.x, wp.y);
+        } else if (this.reselect && Math.hypot(wp.x - this.dragStart.x, wp.y - this.dragStart.y) < 20) {
+          // Gewählte Karte erneut angetippt: Auswahl aufheben.
+          this.deselect();
+        } else {
+          // Nur angetippt: Karte bleibt gewählt, nächstes Tippen aufs Feld spielt sie aus.
+          this.ghost.setVisible(false);
+          this.ghostRing.clear();
+        }
+      }
+    });
+    this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+      unlockAudio();
+      const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
+      if (this.paused || this.ended) return;
+      if (!this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > TOP_BAR) {
+        this.tryPlay(this.selected, wp.x, wp.y);
+      }
+    });
+  }
+
+  private onCardDown(i: number, ptr: Phaser.Input.Pointer): void {
+    if (this.paused || this.ended) return;
+    const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
+    this.reselect = this.selected === i;
+    this.selected = i;
+    this.dragging = true;
+    this.dragStart = { x: wp.x, y: wp.y };
+    playSound('click');
+    this.refreshHandHighlight();
+  }
+
+  private deselect(): void {
+    this.selected = null;
+    this.dragging = false;
+    this.ghost.setVisible(false);
+    this.ghostRing.clear();
+    this.overlay.clear();
+    this.refreshHandHighlight();
+  }
+
+  private refreshHandHighlight(): void {
+    this.handViews.forEach((v, i) => {
+      v.setHighlight(i === this.selected);
+      v.y = PANEL_TOP + 10 + 75 - (i === this.selected ? 12 : 0);
+    });
+    this.drawPlacementOverlay();
+  }
+
+  private drawPlacementOverlay(): void {
+    this.overlay.clear();
+    if (this.selected === null) return;
+    const card = this.match.card(this.match.players[0].deck.hand[this.selected]);
+    const a = this.match.arena;
+    const T = this.T;
+    if (card.type === 'spell') {
+      this.overlay.lineStyle(3, 0xf0a030, 0.6);
+      this.overlay.strokeRect(this.sx(0), this.sy(0), a.width * T, a.height * T);
+      return;
+    }
+    const r = a.placementRect(0);
+    this.overlay.fillStyle(0xd02020, 0.22);
+    this.overlay.fillRect(this.sx(0), this.sy(0), a.width * T, r.y0 * T);
+    this.overlay.fillStyle(0x60ff80, 0.1);
+    this.overlay.fillRect(this.sx(r.x0), this.sy(r.y0), (r.x1 - r.x0) * T, (r.y1 - r.y0) * T);
+    this.overlay.lineStyle(3, 0x80ff9a, 0.7);
+    this.overlay.strokeRect(this.sx(r.x0), this.sy(r.y0), (r.x1 - r.x0) * T, (r.y1 - r.y0) * T);
+  }
+
+  private updateGhost(px: number, py: number): void {
+    if (this.selected === null) return;
+    this.ghostRing.clear();
+    if (py >= PANEL_TOP || py <= TOP_BAR) {
+      this.ghost.setVisible(false);
+      return;
+    }
+    const card = this.match.card(this.match.players[0].deck.hand[this.selected]);
+    const w = this.toWorld(px, py);
+    const valid = this.match.arena.isValidPlacement(0, card, w.x, w.y);
+    const gx = this.sx(w.x);
+    const gy = this.sy(w.y);
+    if (card.type === 'spell') {
+      this.ghost.setTexture(`icon_${card.icon}`).setDisplaySize(this.T * 1.6, this.T * 1.6);
+      this.ghostRing.lineStyle(3, 0xffb040, 0.9);
+      this.ghostRing.fillStyle(0xffb040, 0.15);
+      this.ghostRing.fillCircle(gx, gy, card.spell!.radius * this.T);
+      this.ghostRing.strokeCircle(gx, gy, card.spell!.radius * this.T);
+    } else {
+      const u = this.match.config.units[card.unit!];
+      const size = this.unitSize(u.radius, !!u.building);
+      this.ghost.setTexture(`unit_${u.id}_0`).setDisplaySize(size, size);
+      this.ghostRing.lineStyle(3, valid ? 0x80ff9a : 0xff5050, 0.9);
+      this.ghostRing.strokeCircle(gx, gy, Math.max(size * 0.6, this.T * 0.8));
+      if (u.range >= 2) {
+        this.ghostRing.lineStyle(1, 0xffffff, 0.35);
+        this.ghostRing.strokeCircle(gx, gy, (u.range + u.radius) * this.T);
+      }
+    }
+    this.ghost.setPosition(gx, gy).setVisible(true);
+    if (valid) this.ghost.clearTint();
+    else this.ghost.setTint(0xff6060);
+  }
+
+  private tryPlay(index: number, px: number, py: number): void {
+    const w = this.toWorld(px, py);
+    const res = this.match.playCard(0, index, w.x, w.y);
+    if (res.ok) {
+      playSound('card');
+      vibrate('light');
+      this.deselect();
+      this.refreshHand();
+      return;
+    }
+    playSound('error');
+    if (res.reason === 'mana') this.toast('Zu wenig Mana!');
+    else if (res.reason === 'placement') this.toast('Nur auf deiner Hälfte!');
+    else if (res.reason === 'limit') this.toast('Zu viele Einheiten auf dem Feld!');
+    this.ghost.setVisible(false);
+    this.ghostRing.clear();
+    if (res.reason === 'mana') this.deselect();
+  }
+
+  private refreshHand(): void {
+    const p = this.match.players[0];
+    this.handViews.forEach((v, i) => {
+      if (v.cardId !== p.deck.hand[i]) v.setCard(this.match.card(p.deck.hand[i]));
+    });
+    if (this.nextView.cardId !== p.deck.next) this.nextView.setCard(this.match.card(p.deck.next));
+  }
+
+  // ---------- Pause ----------
+
+  private togglePause(): void {
+    if (this.ended) return;
+    if (this.paused) return this.resume();
+    this.paused = true;
+    this.deselect();
+    const c = this.add.container(0, 0).setDepth(DEPTH_UI + 50);
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setInteractive();
+    const p = panel(this, 110, 380, W - 220, 520, C.panel, 22);
+    const t = txt(this, W / 2, 450, 'Pause', 52, C.textGold, { title: true, stroke: true });
+    const b1 = button(this, W / 2, 570, 380, 88, 'Fortsetzen', () => this.resume(), { color: 0x2f6a3a, size: 32 });
+    const b2 = button(this, W / 2, 685, 380, 80, this.mode === 'survival' ? 'Beenden' : 'Aufgeben', () => {
+      this.resume();
+      this.match.surrender(0);
+    }, { color: 0x6a2420, size: 28 });
+    const b3 = button(this, W / 2, 795, 380, 80, 'Menü', () => this.scene.start('Menu'), { size: 28 });
+    c.add([shade, p, t, b1, b2, b3]);
+    this.pauseLayer = c;
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.pauseLayer?.destroy();
+    this.pauseLayer = null;
+  }
+
+  /** Von außen (App im Hintergrund): pausieren, falls noch nicht pausiert. */
+  pauseFromSystem(): void {
+    if (!this.paused && !this.ended) this.togglePause();
+  }
+
+  onBack(): void {
+    if (this.ended) return;
+    if (this.selected !== null) return this.deselect();
+    this.togglePause();
+  }
+
+  // ---------- Hauptschleife ----------
+
+  update(_time: number, delta: number): void {
+    if (!this.paused && !this.ended) {
+      this.acc += Math.min(delta / 1000, 0.1);
+      let steps = 0;
+      while (this.acc >= LOGIC_DT && steps < 6) {
+        this.bot?.update(LOGIC_DT);
+        this.match.step(LOGIC_DT);
+        const ev = this.match.drainEvents();
+        this.bot?.onEvents(ev);
+        this.handleEvents(ev);
+        this.acc -= LOGIC_DT;
+        steps++;
+        if (this.match.result) break;
+      }
+    }
+    this.render();
+    if (this.match.result && !this.ended) this.finish();
+  }
+
+  private handleEvents(events: MatchEvent[]): void {
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'hit': {
+          const tv = this.towerViews.get(ev.id);
+          if (tv) {
+            playSound('hit');
+            if (Math.random() < 0.5) this.spark(ev.x, ev.y, 0xfff0c0);
+          } else if (Math.random() < 0.25) {
+            this.spark(ev.x, ev.y, 0xffffff);
+          }
+          break;
+        }
+        case 'death': {
+          if (ev.kind === 'tower') break;
+          playSound('death');
+          this.puff(ev.x, ev.y, ev.team === 0 ? C.player : C.enemy, ev.flying);
+          break;
+        }
+        case 'towerDestroyed': {
+          playSound('tower');
+          vibrate('heavy');
+          this.cameras.main.shake(220, 0.006);
+          for (let i = 0; i < 6; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
+          if (this.mode !== 'survival') this.toast(ev.team === 0 ? 'Dein Turm ist gefallen!' : 'Turm zerstört!');
+          break;
+        }
+        case 'spellCast': {
+          const ring = this.fxPool.get('fx_ring');
+          const d = ev.radius * 2 * this.T;
+          ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(0xffa030).setAlpha(0.8).setDepth(60);
+          this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
+          const pot = this.fxPool.get('icon_firepot');
+          const startY = ev.team === 0 ? this.sy(this.match.arena.height - 2) : this.sy(2);
+          pot.setPosition(this.sx(9), startY).setDisplaySize(this.T * 1.6, this.T * 1.6).setDepth(4500);
+          this.tweens.add({
+            targets: pot,
+            x: this.sx(ev.x),
+            y: this.sy(ev.y),
+            angle: 360,
+            duration: ev.delay * 1000,
+            onComplete: () => this.fxPool.release(pot),
+          });
+          break;
+        }
+        case 'spellHit': {
+          playSound('spell');
+          this.cameras.main.shake(120, 0.004);
+          const f = this.fxPool.get('fx_circle');
+          const d = ev.radius * 2 * this.T;
+          f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(0xff8020).setAlpha(0.85).setDepth(4400);
+          this.tweens.add({ targets: f, displayWidth: d, displayHeight: d, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(f) });
+          break;
+        }
+        case 'cardPlayed': {
+          if (ev.team === 1) {
+            const card = this.match.card(ev.cardId);
+            const ic = this.fxPool.get(`icon_${card.icon}`);
+            ic.setPosition(this.sx(ev.x), this.sy(ev.y) - this.T).setDisplaySize(this.T * 1.4, this.T * 1.4).setAlpha(0.9).setDepth(4600);
+            this.tweens.add({ targets: ic, alpha: 0, y: ic.y - this.T, duration: 900, onComplete: () => this.fxPool.release(ic) });
+          }
+          break;
+        }
+        case 'attack':
+          {
+            const v = this.views.get(ev.id);
+            if (v) v.bump = 1;
+          }
+          break;
+        case 'overtime':
+          this.toast('Verlängerung!\nDer erste zerstörte Turm gewinnt.');
+          playSound('wave');
+          break;
+        case 'waveStart':
+          this.toast(`Welle ${ev.wave}`);
+          playSound('wave');
+          vibrate('medium');
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  private spark(x: number, y: number, tint: number): void {
+    const s = this.fxPool.get('fx_star');
+    s.setPosition(this.sx(x) + (Math.random() - 0.5) * 10, this.sy(y) + (Math.random() - 0.5) * 10)
+      .setDisplaySize(this.T * 0.7, this.T * 0.7)
+      .setTint(tint)
+      .setDepth(4300);
+    this.tweens.add({ targets: s, alpha: 0, scale: s.scale * 0.3, duration: 160, onComplete: () => this.fxPool.release(s) });
+  }
+
+  private puff(x: number, y: number, tint: number, flying: boolean, scale = 1): void {
+    const p = this.fxPool.get('fx_circle');
+    const d = this.T * 0.8 * scale;
+    p.setPosition(this.sx(x), this.sy(y) - (flying ? this.T * 0.5 : 0)).setDisplaySize(d, d).setTint(tint).setAlpha(0.8).setDepth(4200);
+    this.tweens.add({ targets: p, displayWidth: d * 2.2, displayHeight: d * 2.2, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(p) });
+    const sk = this.fxPool.get('icon_skull');
+    sk.setPosition(this.sx(x), this.sy(y)).setDisplaySize(this.T * 0.7 * scale, this.T * 0.7 * scale).setAlpha(0.9).setDepth(4210);
+    this.tweens.add({ targets: sk, y: sk.y - this.T, alpha: 0, duration: 600, onComplete: () => this.fxPool.release(sk) });
+  }
+
+  private unitSize(radius: number, building: boolean): number {
+    return building ? radius * 2 * this.T * 1.35 : Math.max(26, radius * 2 * this.T * 1.35);
+  }
+
+  // ---------- Darstellung ----------
+
+  private render(): void {
+    const m = this.match;
+    const alive = new Set<number>();
+    this.bars.clear();
+
+    for (const e of m.entities) {
+      if (e.kind === 'tower') {
+        this.renderTower(e);
+        continue;
+      }
+      if (!e.alive) continue;
+      alive.add(e.id);
+      let v = this.views.get(e.id);
+      if (!v) {
+        const img = this.unitPool.get(`unit_${e.defId}_${e.team}`);
+        const size = this.unitSize(e.radius, e.kind === 'building');
+        img.setDisplaySize(size, size);
+        const shadow = e.flying ? this.unitPool.get('fx_circle') : null;
+        if (shadow) shadow.setTint(0x000000).setAlpha(0.3).setDisplaySize(size * 0.8, size * 0.35);
+        v = { img, shadow, size, bump: 0 };
+        this.views.set(e.id, v);
+      }
+      const x = this.sx(e.x);
+      const lift = e.flying ? this.T * 0.6 : 0;
+      const y = this.sy(e.y) - lift;
+      v.img.setPosition(x, y);
+      v.img.setDepth((e.flying ? 3000 : 100) + y);
+      if (v.shadow) v.shadow.setPosition(x, this.sy(e.y) + v.size * 0.2).setDepth(90);
+      let scale = 1;
+      if (v.bump > 0) {
+        scale = 1 + 0.15 * v.bump;
+        v.bump = Math.max(0, v.bump - 0.12);
+      }
+      if (e.deployTimer > 0) {
+        v.img.setAlpha(0.55);
+        scale *= 0.85 + 0.15 * Math.sin(m.time * 12);
+      } else v.img.setAlpha(1);
+      v.img.setDisplaySize(v.size * scale, v.size * scale);
+      if (m.time - e.lastHitAt < 0.08) v.img.setTintFill(0xffffff);
+      else v.img.clearTint();
+      // Lebensbalken
+      const bw = Math.max(24, v.size * 0.8);
+      const by = y - v.size / 2 - 7;
+      const frac = Math.max(0, e.hp / e.maxHp);
+      this.bars.fillStyle(0x000000, 0.7);
+      this.bars.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 6);
+      this.bars.fillStyle(e.team === 0 ? 0x5aa8ff : 0xff5a4a, 1);
+      this.bars.fillRect(x - bw / 2, by, bw * frac, 4);
+    }
+    for (const [id, v] of this.views) {
+      if (!alive.has(id)) {
+        this.unitPool.release(v.img);
+        if (v.shadow) this.unitPool.release(v.shadow);
+        this.views.delete(id);
+      }
+    }
+
+    // Geschosse
+    const liveP = new Set<number>();
+    for (const p of m.projectiles) {
+      if (!p.alive) continue;
+      liveP.add(p.id);
+      let img = this.projViews.get(p.id);
+      if (!img) {
+        let tex = 'proj_tower';
+        if (p.visual === 'babydrache' || p.visual === 'drache') tex = 'proj_fire';
+        else if (p.visual === 'steinkatapult') tex = 'proj_stone';
+        else if (p.visual === 'armbrustschuetzin' || p.visual === 'knochenturm') tex = 'proj_bolt';
+        img = this.projPool.get(tex);
+        const s = tex === 'proj_stone' ? this.T * 0.7 : tex === 'proj_fire' ? this.T * (p.visual === 'drache' ? 0.8 : 0.55) : this.T * 0.5;
+        img.setDisplaySize(s, s).setDepth(4000);
+        if (tex === 'proj_tower') img.setTint(p.team === 0 ? 0x9cd0ff : 0xffb0a0);
+        this.projViews.set(p.id, img);
+      }
+      img.setPosition(this.sx(p.x), this.sy(p.y) - this.T * 0.3);
+      img.setRotation(Math.atan2(p.ty - p.y, p.tx - p.x));
+    }
+    for (const [id, img] of this.projViews) {
+      if (!liveP.has(id)) {
+        this.projPool.release(img);
+        this.projViews.delete(id);
+      }
+    }
+
+    // Zauber-Markierungen
+    this.spellMarkers = this.spellMarkers.filter((s) => {
+      if (m.time >= s.until || m.result) {
+        this.fxPool.release(s.img);
+        return false;
+      }
+      s.img.setAlpha(0.5 + 0.4 * Math.sin(m.time * 20));
+      return true;
+    });
+
+    this.renderHud();
+  }
+
+  private renderTower(e: Entity): void {
+    const tv = this.towerViews.get(e.id);
+    if (!tv) return;
+    if (!e.alive) {
+      if (!tv.destroyed) {
+        tv.destroyed = true;
+        tv.img.setTexture('rubble').setDisplaySize(tv.size * 0.9, tv.size * 0.9).clearTint();
+        tv.hpText.setVisible(false);
+      }
+      return;
+    }
+    if (this.match.time - e.lastHitAt < 0.07) tv.img.setTintFill(0xffffff);
+    else if (!e.active) tv.img.setTint(0xb0b0b0);
+    else tv.img.clearTint();
+    const x = this.sx(e.x);
+    const by = e.team === 0 ? this.sy(e.y) - tv.size / 2 - 8 : this.sy(e.y) + tv.size / 2 + 2;
+    const bw = tv.size * 0.9;
+    this.bars.fillStyle(0x000000, 0.75);
+    this.bars.fillRect(x - bw / 2 - 2, by - 2, bw + 4, 10);
+    this.bars.fillStyle(e.team === 0 ? 0x5aa8ff : 0xff5a4a, 1);
+    this.bars.fillRect(x - bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), 6);
+    const hp = Math.ceil(e.hp);
+    if (hp !== tv.lastHp) {
+      tv.lastHp = hp;
+      tv.hpText.setText(String(hp));
+    }
+  }
+
+  private renderHud(): void {
+    const m = this.match;
+    const p = m.players[0];
+    // Mana-Leiste
+    const g = this.manaG;
+    g.clear();
+    const x0 = 100;
+    const x1 = W - 12;
+    const y0 = H - 50;
+    const bh = 30;
+    const seg = (x1 - x0) / 10;
+    g.fillStyle(C.manaDark, 1);
+    g.fillRoundedRect(x0, y0, x1 - x0, bh, 8);
+    const v = p.mana.value;
+    g.fillStyle(C.mana, 1);
+    if (v > 0) g.fillRoundedRect(x0, y0, Math.max(10, (x1 - x0) * (v / 10)), bh, 8);
+    g.fillStyle(0xffffff, 0.18);
+    if (v > 0) g.fillRect(x0 + 4, y0 + 3, Math.max(0, (x1 - x0) * (v / 10) - 8), 6);
+    g.lineStyle(2, 0x000000, 0.6);
+    for (let i = 1; i < 10; i++) g.lineBetween(x0 + i * seg, y0, x0 + i * seg, y0 + bh);
+    g.lineStyle(2, 0xe0b0ff, 0.8);
+    g.strokeRoundedRect(x0, y0, x1 - x0, bh, 8);
+    this.manaText.setText(String(p.mana.whole));
+    const mult = m.currentManaMultiplier;
+    this.manaMult.setText(mult > 1.01 ? `Mana x${Math.round(mult * 10) / 10}` : '');
+
+    // Handkarten: ausgegraut ohne genug Mana
+    this.handViews.forEach((hv, i) => hv.setAffordable(p.mana.canAfford(m.card(p.deck.hand[i]).cost)));
+
+    // Zeit und Kronen
+    if (this.mode === 'survival') {
+      const w = m.waves!;
+      const sec = Math.ceil(w.nextWaveIn);
+      if (sec !== this.lastSecond) {
+        this.lastSecond = sec;
+        this.timerText.setText(`Welle ${w.wave}`);
+        this.subText.setText(w.wave === 0 ? `Erste Welle in ${sec} s` : `Überstanden: ${w.cleared} · Rekord: ${loadSave().stats.survivalBest}`);
+        this.crownTexts[0].setText(formatTime(m.time));
+      }
+    } else if (this.mode === 'practice') {
+      const sec = Math.floor(m.time);
+      if (sec !== this.lastSecond) {
+        this.lastSecond = sec;
+        this.timerText.setText('Übung');
+        this.subText.setText('kein Zeitlimit');
+        this.crownTexts[0].setText(formatTime(m.time));
+      }
+    } else {
+      const rem = m.timeRemaining;
+      const sec = Math.ceil(rem);
+      if (sec !== this.lastSecond) {
+        this.lastSecond = sec;
+        this.timerText.setText(formatTime(rem));
+        const ot = m.phase === 'overtime';
+        this.timerText.setColor(ot ? '#ffa040' : rem <= 60 ? '#ffd070' : C.text);
+        this.subText.setText(ot ? 'Verlängerung' : rem <= 60 ? 'Doppeltes Mana!' : `Bot: ${m.config.balance.bot[this.difficulty].name}`);
+      }
+      this.crownTexts[0].setText(`Du: ${m.players[0].crowns}`);
+      this.crownTexts[1].setText(`Bot: ${m.players[1].crowns}`);
+    }
+  }
+
+  private toast(msg: string): void {
+    this.tweens.killTweensOf(this.toastText);
+    this.toastText.setText(msg).setAlpha(1).setScale(0.8);
+    this.tweens.add({ targets: this.toastText, scale: 1, duration: 150 });
+    this.tweens.add({ targets: this.toastText, alpha: 0, delay: 1300, duration: 500 });
+  }
+
+  // ---------- Ende ----------
+
+  private finish(): void {
+    this.ended = true;
+    this.deselect();
+    const r = this.match.result!;
+    const save = loadSave();
+    let newRecord = false;
+    if (this.mode === 'survival') {
+      const waves = r.wavesSurvived ?? 0;
+      if (waves > save.stats.survivalBest) {
+        save.stats.survivalBest = waves;
+        newRecord = true;
+      }
+    } else if (this.mode !== 'practice') {
+      save.stats.games++;
+      if (r.winner === 0) save.stats.wins++;
+      else if (r.winner === 1) save.stats.losses++;
+      else save.stats.draws++;
+    }
+    persist();
+    const win = r.winner === 0;
+    let banner = 'Unentschieden';
+    if (this.mode === 'survival') banner = `${r.wavesSurvived ?? 0} Wellen überstanden`;
+    else if (r.winner === 0) banner = 'Sieg!';
+    else if (r.winner === 1) banner = 'Niederlage';
+    playSound(win || this.mode === 'survival' ? 'win' : r.winner === 1 ? 'lose' : 'click');
+    vibrate(win ? 'success' : 'error');
+    this.tweens.killTweensOf(this.toastText);
+    this.toastText.setText(banner).setAlpha(1).setScale(1.3).setFontSize(48);
+    const data: ResultData = { result: r, mode: this.mode, difficulty: this.difficulty, newRecord };
+    this.time.delayedCall(1800, () => this.scene.start('Result', data));
+  }
+}

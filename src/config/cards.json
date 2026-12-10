@@ -70,7 +70,7 @@
       "hp": 950,
       "damage": 340,
       "attackSpeed": 4.0,
-      "range": 11.0,
+      "range": 8.5,
       "speed": 0.55,
       "targets": "ground",
       "flying": false,
@@ -78,7 +78,7 @@
       "projectileSpeed": 6,
       "radius": 0.6,
       "mass": 8,
-      "sightRange": 11.5,
+      "sightRange": 9,
       "icon": "catapult"
     },
     "schleimgolem": {
