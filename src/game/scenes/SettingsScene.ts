@@ -5,6 +5,7 @@ import type { Difficulty } from '../../logic/types';
 import { M } from '../art';
 import { confirmDialog, flash, inputBlocker, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented, slider, toggle } from '../menuUi';
 import { applyVolumes, playSound } from '../sound';
+import { arena } from '../arenaStorage';
 import { loadSave, persist, resetProgress, resetStats, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
 import { H, W } from '../ui';
 
@@ -147,6 +148,18 @@ export class SettingsScene extends MenuBase {
       return ry + 30 - top;
     });
 
+    section('Arenenmodus', (top) => {
+      let ry = top + 40;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Arena-Fortschritt zurücksetzen', () => this.askArena('progress'), { icon: 'ui_trash', size: 22 });
+      ry += 92;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Trophäen löschen', () => this.askArena('trophies'), { icon: 'ui_trash', size: 22 });
+      ry += 92;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Profil zurücksetzen', () => this.askArena('profile'), { icon: 'ui_trash', size: 22 });
+      ry += 52;
+      mtxt(this, W / 2, ry, 'Deck, Einstellungen und die übrigen Daten bleiben erhalten.', 15, M.textDim, { bold: false });
+      return ry + 14 - top;
+    });
+
     section('Daten', (top) => {
       let ry = top + 40;
       menuButton(this, W / 2, ry, w - 60, 72, 'Statistiken zurücksetzen', () => this.askResetStats(), { icon: 'ui_trash', size: 24 });
@@ -183,6 +196,35 @@ export class SettingsScene extends MenuBase {
       () => {
         resetStats();
         flash(this, W / 2, H - 80, 'Statistiken zurückgesetzt');
+      },
+      () => this.closed(),
+    );
+  }
+
+  /** Zurücksetzen im Arenenmodus (jeweils mit Bestätigung). */
+  private askArena(what: 'progress' | 'trophies' | 'profile'): void {
+    if (this.dialog) return;
+    this.area.enabled = false;
+    const t = {
+      progress: [
+        'Arena-Fortschritt zurücksetzen?',
+        'ELO, Arena-Statistik, letzte Matches, das laufende Turnier und die Arena-Gegner werden zurückgesetzt. Trophäen und Profil bleiben.',
+        'Arena-Fortschritt zurückgesetzt',
+      ],
+      trophies: ['Trophäen löschen?', 'Alle gewonnenen Trophäen werden aus dem Trophäenraum gelöscht.', 'Trophäen gelöscht'],
+      profile: ['Profil zurücksetzen?', 'Name und Avatar werden gelöscht. Beim nächsten Öffnen richtest du sie neu ein.', 'Profil zurückgesetzt'],
+    }[what];
+    this.dialog = confirmDialog(
+      this,
+      t[0],
+      t[1],
+      'Zurücksetzen',
+      () => {
+        const svc = arena();
+        if (what === 'progress') svc.resetProgress();
+        else if (what === 'trophies') svc.clearTrophies();
+        else svc.resetProfile();
+        flash(this, W / 2, H - 80, t[2]);
       },
       () => this.closed(),
     );

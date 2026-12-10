@@ -1,17 +1,79 @@
 // Statistiken: Siege, Niederlagen, Siegesquote, Rekord der Überlebens-Wellen, gespielte Matches.
+// Zweiter Reiter: Arenenmodus (ELO, Arena, Bilanz, Turniere).
+import { winRate } from '../../logic/ladder/arenaState';
+import { arenaName, arenaOf, arenaProgress } from '../../logic/ladder/elo';
+import { arenaIconTexture } from '../arenaArt';
+import { arena } from '../arenaStorage';
+import { arenaColor, progressBar, progressLabel } from '../arenaUi';
 import { M } from '../art';
-import { menuPanel, MenuBase, mtxt } from '../menuUi';
+import { menuPanel, MenuBase, mtxt, segmented } from '../menuUi';
 import { loadSave } from '../storage';
 import { W } from '../ui';
+import Phaser from 'phaser';
 
 export class StatsScene extends MenuBase {
   constructor() {
     super('Stats');
   }
 
+  private tab: 'classic' | 'arena' = 'classic';
+
   create(): void {
     this.initMenu();
     this.header('Statistiken');
+    const groups: Phaser.GameObjects.GameObject[][] = [];
+    for (const build of [() => this.classic(), () => this.arenaStats()]) {
+      const before = this.children.list.length;
+      build();
+      groups.push(this.children.list.slice(before));
+    }
+    const show = (t: 'classic' | 'arena') => {
+      this.tab = t;
+      groups[0].forEach((o) => (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(t === 'classic'));
+      groups[1].forEach((o) => (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(t === 'arena'));
+    };
+    segmented(this, W / 2, 140, W - 120, [
+      { value: 'classic', label: 'Klassisch' },
+      { value: 'arena', label: 'Arenenmodus' },
+    ], this.tab, show);
+    show(this.tab);
+  }
+
+  /** Arena-Statistik (wie im Profil). */
+  private arenaStats(): void {
+    const s = arena().progress.stats;
+    const n = arenaOf(s.elo);
+    menuPanel(this, 36, 190, W - 72, 190, true, 0.88);
+    this.add.image(120, 285, arenaIconTexture(this, n)).setDisplaySize(110, 110);
+    mtxt(this, 200, 240, `Arena ${n}: ${arenaName(n)}`, 24, M.goldLight, { origin: [0, 0.5], wrap: W - 260, align: 'left' });
+    mtxt(this, 200, 284, `${s.elo} ELO`, 28, M.text, { origin: [0, 0.5] });
+    progressBar(this, 200, 312, W - 260, 22, arenaProgress(s.elo).ratio, arenaColor(s.elo));
+    mtxt(this, 200 + (W - 260) / 2, 352, progressLabel(s.elo), 16, M.textDim, { bold: false });
+    const rate = winRate(s);
+    const tiles: [string, string, string][] = [
+      ['Siege', String(s.wins), M.good],
+      ['Niederlagen', String(s.losses), M.bad],
+      ['Siegesquote', rate === null ? '–' : `${rate} %`, M.goldLight],
+      ['Längste Siegesserie', String(s.bestStreak), M.text],
+      ['Rekord-ELO', String(s.recordElo), M.goldLight],
+      ['Höchste Arena', String(s.highestArena), M.goldLight],
+      ['Turniere gespielt', String(s.tournamentsPlayed), M.text],
+      ['Turniere gewonnen', String(s.tournamentsWon), M.goldLight],
+    ];
+    const tw = 315;
+    const th = 140;
+    tiles.forEach(([label, value, color], i) => {
+      const x = 36 + (i % 2) * (tw + 18);
+      const y = 400 + Math.floor(i / 2) * (th + 16);
+      menuPanel(this, x, y, tw, th, false, 0.88);
+      mtxt(this, x + tw / 2, y + 58, value, 48, color, { title: true });
+      mtxt(this, x + tw / 2, y + 112, label, 18, M.textDim, { bold: false, wrap: tw - 20 });
+    });
+    mtxt(this, W / 2, 1050, `Trophäen: ${arena().trophyCount()} · Arena-Matches zählen nicht in die klassische Statistik.`, 16, M.textDim, { bold: false, wrap: W - 80 });
+  }
+
+  /** Bisherige Statistik (Duell, Doppel-Mana, Zufalls-Deck, Überleben). */
+  private classic(): void {
     const s = loadSave().stats;
     const played = s.wins + s.losses + s.draws;
     const quote = played > 0 ? `${Math.round((s.wins / played) * 100)} %` : '–';
@@ -30,7 +92,7 @@ export class StatsScene extends MenuBase {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const x = 36 + col * (tw + 18);
-      const y = 150 + row * (th + 18);
+      const y = 200 + row * (th + 18);
       menuPanel(this, x, y, tw, th, i >= 4, 0.88);
       const v = mtxt(this, x + tw / 2, y + 70, value, 58, color, { title: true });
       v.setScale(0.6);
@@ -39,7 +101,7 @@ export class StatsScene extends MenuBase {
     });
 
     // Verhältnis Siege / Unentschieden / Niederlagen
-    const by = 760;
+    const by = 810;
     menuPanel(this, 36, by, W - 72, 170, false, 0.88);
     mtxt(this, W / 2, by + 36, 'Bilanz gegen den Bot', 22, M.text);
     const bx = 76;
@@ -73,7 +135,7 @@ export class StatsScene extends MenuBase {
       M.textDim,
       { bold: false },
     );
-    mtxt(this, W / 2, 980, 'Gezählt werden Duell, Doppel-Mana und Zufalls-Deck.\nÜberlebens-Wellen zählen nur für den Rekord.', 16, M.textDim, { bold: false });
+    mtxt(this, W / 2, 1030, 'Gezählt werden Duell, Doppel-Mana und Zufalls-Deck.\nÜberlebens-Wellen zählen nur für den Rekord.', 16, M.textDim, { bold: false });
   }
 
   onBack(): void {

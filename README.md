@@ -23,6 +23,17 @@ Da alle Builds mit demselben Debug-Schlüssel signiert sind, lassen sich neue Ve
 
 Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und kennt deine Hand nicht).
 
+## Arenenmodus (ab Version 0.5)
+
+* **ELO:** Start bei 0, nie unter 0. Sieg bringt 5–30 Punkte, Niederlage kostet 5–35 Punkte (je nach Stärke des Gegners). Unentschieden ändert nichts.
+* **10 Arenen** zu je 500 ELO: Knochenacker, Nebelmoor, Rabenwald, Eisenburg, Drachenschlucht, Verfluchte Katakomben, Glutfeste, Frostzinnen, Himmelsbastion, Thron der Knochenkrone (ab 4500, nach oben offen).
+* **Kampf starten:** Gegnersuche im festen Pool aus 50 Bots (Name, Avatar und Wappen bleiben gleich), Intro, dann ein Duell (Bo1) auf der Map der aktuellen Arena. Die Bot-ELO ändert sich spiegelbildlich.
+* **Bot-Stärke** wächst mit der ELO: Reaktionszeit, Fehler, Deck-Qualität (vom einfachen Deck bis zu Archetypen wie Schwarm, Tank mit Unterstützung, Fernkampf-Belagerung, Luftangriff, schneller Zyklus, Turmjäger) und Taktik. Bots bekommen nie Extra-Mana und kennen deine Hand nicht.
+* **Turniere:** 8 Teilnehmer, Viertelfinale, Halbfinale, Finale (Bo3, Finale Bo3 oder Bo5 je nach Prestige). Prestige Bronze/Silber/Gold/Kristall bestimmt Format, Stärke des Feldes und die Trophäe. Jede Map einer Serie hat ein eigenes Arena-Design; die ELO zählt einmal pro Serie.
+* **Profil** mit Avatar-Editor (Kopf, Kopfschmuck, Accessoire, Hintergrund, Rahmen), Arena-Statistik, letzten 20 Matches und **Trophäenraum** mit komplettem Turnierbaum.
+* Wird die App mitten in einer Arena- oder Turnier-Map beendet, zählt diese Map beim nächsten Start als Niederlage. Ein laufendes Turnier wird gespeichert und kann fortgesetzt werden.
+* Die übrigen Modi vergeben keine ELO; sie bekommen nur das neue Zeit-Embed oben in der Mitte.
+
 ## Karten
 
 25 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
@@ -55,8 +66,8 @@ Bot-Schwierigkeit: Einfach, Mittel, Schwer (Schwer bekommt kein Extra-Mana und k
 
 * **Ladescreen** mit echtem Ladefortschritt und wechselnden Spieltipps. Die Tipps stehen in `src/config/tips.json` – einfach weitere Zeilen in die Liste `tips` schreiben.
 * **Hauptmenü** mit animierter Nachtszene (Burg, Mond, Nebel, Fledermäuse, Glühwürmchen). Die Animationen laufen nur im Menü und stoppen im Match.
-* Menüpunkte: Spielen, Deck, Kartensammlung, Statistiken, Einstellungen, Info.
-* **Einstellungen:** Musik- und Effekt-Lautstärke, Vibration, Standard-Schwierigkeit, Kartensteuerung (Ziehen/Tippen/beides), Lebensbalken (immer/bei Schaden), Schadenszahlen, Bildschirm bleibt im Match an, Effekte-Qualität (Niedrig/Mittel/Hoch), FPS-Anzeige, Statistiken bzw. Fortschritt zurücksetzen. Alles wird lokal gespeichert; die Standardwerte entsprechen dem Verhalten von Version 0.1.
+* Menüpunkte: Spielen, Arenenmodus, Profil, Deck, Kartensammlung, Statistiken, Einstellungen, Info.
+* **Einstellungen:** Musik- und Effekt-Lautstärke, Vibration, Standard-Schwierigkeit, Kartensteuerung (Ziehen/Tippen/beides), Lebensbalken (immer/bei Schaden), Schadenszahlen, Bildschirm bleibt im Match an, Effekte-Qualität (Niedrig/Mittel/Hoch), FPS-Anzeige, Statistiken bzw. Fortschritt zurücksetzen, im Arenenmodus außerdem Arena-Fortschritt zurücksetzen, Trophäen löschen und Profil zurücksetzen (jeweils mit Bestätigung). Alles wird lokal gespeichert; die Standardwerte entsprechen dem Verhalten von Version 0.1.
 
 ## Figuren
 
@@ -73,13 +84,15 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 
 **Später eigene Sprite-Sheets (PNG):** Das Match liest nur Texturen mit dem Namen `fig_<einheit>_<team>` (Team 0 = Spieler, 1 = Gegner) und Bildern mit den Namen `idle_0`, `walk_0`, `attack_0`, `death_0` … (Anzahl wie in der Figurendatei). Ein PNG-Atlas mit diesen Namen könnte eine gezeichnete Figur ersetzen, ohne dass sich am Match etwas ändert. Das Laden solcher Dateien ist noch nicht eingebaut.
 
-## Balancing – alles in zwei Dateien
+## Balancing – alles in drei Dateien
 
 * `src/config/cards.json` – alle Karten und Einheiten (Kosten, Leben, Schaden, Angriffstempo, Reichweite, Lauftempo, Zieltyp, Flug, Flächenschaden, Todes-Spawn …).
   Neue Werte: `placement` (`own`/`anywhere`), `drop` (Flugzeit des Fasses), `burrowTime` (Gräber), `invisibleUntilTowerAttack` (Geist), `poison` (Hexe: Schaden/s, Dauer, Verlangsamung), `charge` (Rammbock: nach wie vielen Sekunden, wie viel schneller), bei Zaubern `effect` (`damage`, `rage`, `freeze`, `clone`), `duration`, `speedMultiplier`, `attackRateMultiplier`, `damageMultiplier`, `cloneHpFactor` und `towerDamageFactor`.
   **Neue Karte:** Eintrag in `units` (bei Truppen/Gebäuden) und in `cards` hinzufügen – fertig. Unbekannte Symbole bekommen ein Ersatzsymbol.
 * `src/config/balance.json` – Arena, Türme, Mana-Rate, Matchdauer, Verlängerung, Einheitenlimit, Standard-Deck, Bot-Decks, Bot-Verhalten pro Stufe, Modi und Überlebens-Wellen.
   Neu: `randomDeckMinTroops`/`randomDeckMaxSpells` (Zufalls-Deck: mindestens 4 Einheiten, höchstens 2 Zauber), `survival.lateUnitPool` und `survival.lateFromWave` (neue Einheiten ab Welle 4).
+
+* `src/config/arena.json` – Arenenmodus: ELO-Formel (`elo`), Arena-Größe und Namen/Farben (`arenaSize`, `arenas`), Bot-Pool (`botPool`), Matchmaking-Spanne (`matchmaking.spread`), Bot-Stärke je Arena (`botStrength.anchors`, `tacticThresholds`), Deck-Archetypen (`archetypes`), Turniere (`tournament`: Orte, Prestige-Stufen mit Farbe, ELO-Bonus und Finalformat, Wahrscheinlichkeiten), Avatar-Teile, Wappen, Namenssilben und die 10 Map-Farben (`maps.themes`).
 
 Nach einer Änderung prüfen die Tests (`npm test`) automatisch, ob die Konfiguration gültig ist.
 
@@ -97,6 +110,7 @@ node scripts/make-icons.cjs   # App-Icon/Splash aus scripts/icon.svg neu erzeuge
 ## Aufbau
 
 * `src/logic/` – reine Spiellogik ohne Grafik (Match, Kampf, Zielwahl, Mana, Deck, Bot, Wellen). Vollständig mit Vitest getestet.
+  `ladder/` enthält den Arenenmodus ohne Darstellung (ELO, Arenen, Bot-Pool, Bot-Stärke, Serien, Turniere, Trophäen, Profil, Speicher).
 * `src/game/` – Darstellung mit Phaser 3 (Szenen, Symbole, Sound per WebAudio, Speichern in `localStorage`).
   `figures/` enthält die Figuren-Daten und das Vorzeichnen, `figureLayer.ts` die Darstellung im Match.
   `art.ts` zeichnet Logo, Nachtszene, Menü-Symbole und Schaltflächen per Canvas; `menuUi.ts` enthält die Menü-Bausteine (Schaltflächen, Regler, Schalter, Scrollbereich, Dialog, Übergänge).
