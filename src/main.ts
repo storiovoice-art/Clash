@@ -13,6 +13,9 @@ import { ResultScene } from './game/scenes/ResultScene';
 import { OverlayScene } from './game/scenes/OverlayScene';
 import { ProfileScene } from './game/scenes/ProfileScene';
 import { AvatarEditorScene } from './game/scenes/AvatarEditorScene';
+import { ArenaResultScene } from './game/scenes/ArenaResultScene';
+import { TournamentScene } from './game/scenes/TournamentScene';
+import { TrophyDetailScene, TrophyRoomScene } from './game/scenes/TrophyRoomScene';
 import { BaseScene, H, RENDER_SCALE, W } from './game/ui';
 import { initNative } from './game/native';
 import { loadSave } from './game/storage';
@@ -50,6 +53,10 @@ const game = new Phaser.Game({
     InfoScene,
     ProfileScene,
     AvatarEditorScene,
+    TournamentScene,
+    TrophyRoomScene,
+    TrophyDetailScene,
+    ArenaResultScene,
     BattleScene,
     ResultScene,
     OverlayScene,

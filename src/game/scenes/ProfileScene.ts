@@ -9,7 +9,7 @@ import { avatarTexture } from '../avatarArt';
 import { menuButton, menuPanel, MenuBase, mtxt, ScrollArea } from '../menuUi';
 import { H, W } from '../ui';
 
-const LIST_TOP = 700;
+const LIST_TOP = 812;
 
 export class ProfileScene extends MenuBase {
   constructor() {
@@ -60,6 +60,13 @@ export class ProfileScene extends MenuBase {
       mtxt(this, x + tw / 2, y + 42, value, 32, color, { title: true });
       mtxt(this, x + tw / 2, y + 82, label, 16, M.textDim, { bold: false });
     });
+
+    // Trophäen
+    menuPanel(this, 30, 642, W - 60, 110, false, 0.86);
+    this.add.image(92, 697, 'ui_trophy').setDisplaySize(64, 64);
+    const count = svc.trophyCount();
+    mtxt(this, 140, 697, `Trophäen: ${count}`, 26, M.goldLight, { origin: [0, 0.5] });
+    menuButton(this, W - 160, 697, 220, 70, 'Trophäenraum', () => this.go('TrophyRoom', { returnTo: 'Profile' }), { size: 22 });
 
     // Letzte Matches
     mtxt(this, 48, LIST_TOP - 28, 'Letzte Matches', 22, M.violetLight, { origin: [0, 0.5] });

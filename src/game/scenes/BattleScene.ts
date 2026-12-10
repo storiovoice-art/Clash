@@ -12,6 +12,13 @@ import { playSound, unlockAudio } from '../sound';
 import { loadSave, persist, type EffectsQuality } from '../storage';
 import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
 import type { ResultData } from './ResultScene';
+import { botSetupForElo } from '../../logic/ladder/botStrength';
+import type { Outcome } from '../../logic/ladder/arenaState';
+import { abortMarkerFor, type ArenaMatchCtx } from '../arenaFlow';
+import { arena } from '../arenaStorage';
+import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
+import { arenaName } from '../../logic/ladder/elo';
+import type { ArenaResultData } from './ArenaResultScene';
 
 /** Trank-Flaschen der Zauber (nach Kartensymbol): Bild und Farbe des Effekts. */
 const POTIONS: Record<string, { tex: string; color: number }> = {
@@ -24,6 +31,8 @@ const POTIONS: Record<string, { tex: string; color: number }> = {
 interface BattleData {
   mode: ModeId;
   difficulty: Difficulty;
+  /** nur Arenenmodus und Turnier */
+  arena?: ArenaMatchCtx;
 }
 
 interface TowerView {
@@ -61,6 +70,9 @@ export class BattleScene extends BaseScene {
   private bot: Bot | null = null;
   private mode: ModeId = 'duel';
   private difficulty: Difficulty = 'medium';
+  /** Arena- bzw. Turnier-Match (sonst null) */
+  private actx: ArenaMatchCtx | null = null;
+  private palette: FieldPalette = CLASSIC;
   private T = 33;
   private ox = 0;
   private oy = 0;
@@ -127,8 +139,21 @@ export class BattleScene extends BaseScene {
     this.mode = data.mode ?? 'duel';
     this.difficulty = data.difficulty ?? 'medium';
     const save = loadSave();
-    this.match = new Match({ mode: this.mode, playerDeck: save.deck });
-    this.bot = this.match.modeDef.botActive ? new Bot(this.match, 1, this.difficulty) : null;
+    this.actx = data.arena ?? null;
+    this.palette = this.actx ? mapPalette(this.actx.map) : CLASSIC;
+    if (this.actx) {
+      // Arenenmodus: Duell-Regeln, Deck des Gegners und Bot-Stärke aus seiner ELO
+      this.mode = 'duel';
+      const setup = botSetupForElo(this.actx.opponent.elo);
+      this.difficulty = setup.difficulty;
+      this.match = new Match({ mode: 'duel', playerDeck: save.deck, botDeck: this.actx.opponent.deck.length ? this.actx.opponent.deck : undefined });
+      this.bot = new Bot(this.match, 1, setup.difficulty, undefined, { profile: setup.profile, tactics: setup.tactics });
+      // Abbruch-Marker: wird die App mitten in der Map beendet, zählt sie beim nächsten Start als Niederlage
+      arena().markStart(abortMarkerFor(this.actx));
+    } else {
+      this.match = new Match({ mode: this.mode, playerDeck: save.deck });
+      this.bot = this.match.modeDef.botActive ? new Bot(this.match, 1, this.difficulty) : null;
+    }
     this.acc = 0;
     this.paused = false;
     this.ended = false;
@@ -175,7 +200,8 @@ export class BattleScene extends BaseScene {
     this.createHand();
     this.setupInput();
 
-    if (this.mode === 'practice') this.toast('Übungsmodus: Probiere deine Karten aus!');
+    if (this.actx) this.toast(`Map: ${arenaName(this.actx.map)}`);
+    else if (this.mode === 'practice') this.toast('Übungsmodus: Probiere deine Karten aus!');
     else if (this.mode === 'survival') this.toast('Halte die Wellen auf!');
     else this.toast('Zerstöre die gegnerischen Türme!');
   }
@@ -199,37 +225,38 @@ export class BattleScene extends BaseScene {
   private drawArena(): void {
     const a = this.match.arena;
     const T = this.T;
+    const P = this.palette;
     const g = this.add.graphics().setDepth(0);
-    g.fillStyle(0x17131d, 1);
+    g.fillStyle(P.bg, 1);
     g.fillRect(0, 0, W, H);
     // Steinrahmen
-    g.fillStyle(0x3a3346, 1);
+    g.fillStyle(P.frameOuter, 1);
     g.fillRoundedRect(this.ox - 12, this.oy - 12, a.width * T + 24, a.height * T + 24, 14);
-    g.fillStyle(0x2a2433, 1);
+    g.fillStyle(P.frameInner, 1);
     g.fillRoundedRect(this.ox - 6, this.oy - 6, a.width * T + 12, a.height * T + 12, 10);
     // Gras-Schachbrett
     for (let y = 0; y < a.height; y++) {
       for (let x = 0; x < a.width; x++) {
         const even = (x + y) % 2 === 0;
         const own = y >= a.riverBottom;
-        const base = own ? (even ? 0x4f7d3c : 0x578744) : even ? 0x4a7538 : 0x527f40;
+        const base = own ? (even ? P.own[0] : P.own[1]) : even ? P.enemy[0] : P.enemy[1];
         g.fillStyle(base, 1);
         g.fillRect(this.sx(x), this.sy(y), T, T);
       }
     }
     // Wege
-    g.fillStyle(0xa08a5e, 0.35);
+    g.fillStyle(P.path, P.pathAlpha);
     for (const b of a.bridges) {
       g.fillRoundedRect(this.sx(b.x - 0.8), this.sy(5), 1.6 * T, (a.height - 10) * T, 10);
     }
     g.fillRoundedRect(this.sx(3.5), this.sy(2.4), 11 * T, 1.4 * T, 10);
     g.fillRoundedRect(this.sx(3.5), this.sy(a.height - 3.8), 11 * T, 1.4 * T, 10);
     // Fluss
-    g.fillStyle(0x2c6aa0, 1);
+    g.fillStyle(P.riverDeep, 1);
     g.fillRect(this.sx(0), this.sy(a.riverTop), a.width * T, (a.riverBottom - a.riverTop) * T);
-    g.fillStyle(0x3d84c0, 1);
+    g.fillStyle(P.riverLight, 1);
     g.fillRect(this.sx(0), this.sy(a.riverTop) + 4, a.width * T, (a.riverBottom - a.riverTop) * T - 8);
-    g.lineStyle(2, 0x9fd0f0, 0.5);
+    g.lineStyle(2, P.wave, 0.5);
     for (let i = 0; i < 9; i++) {
       const wx = this.sx(i * 2 + 0.5);
       const wy = this.sy(a.riverTop + 0.7 + (i % 2) * 0.6);
@@ -238,9 +265,11 @@ export class BattleScene extends BaseScene {
       g.strokePath();
     }
     // Ufer
-    g.fillStyle(0x6a5a3a, 1);
+    g.fillStyle(P.bank, 1);
     g.fillRect(this.sx(0), this.sy(a.riverTop) - 3, a.width * T, 4);
     g.fillRect(this.sx(0), this.sy(a.riverBottom) - 1, a.width * T, 4);
+    // Deko der Map (nur Arenenmodus/Turnier)
+    drawDeco(g, P, (x) => this.sx(x), (y) => this.sy(y), T, a.height);
     // Brücken
     for (const b of a.bridges) {
       const x0 = this.sx(b.x - b.halfWidth);
@@ -249,11 +278,11 @@ export class BattleScene extends BaseScene {
       const bh = (a.riverBottom - a.riverTop + 0.7) * T;
       g.fillStyle(0x000000, 0.3);
       g.fillRect(x0 + 4, y0 + 4, bw, bh);
-      g.fillStyle(0x8a5e32, 1);
+      g.fillStyle(P.bridge, 1);
       g.fillRect(x0, y0, bw, bh);
-      g.lineStyle(2, 0x5a3a1a, 1);
+      g.lineStyle(2, P.bridgeDark, 1);
       for (let yy = y0 + 8; yy < y0 + bh; yy += 10) g.lineBetween(x0, yy, x0 + bw, yy);
-      g.fillStyle(0x5a3a1a, 1);
+      g.fillStyle(P.bridgeDark, 1);
       g.fillRect(x0 - 3, y0, 6, bh);
       g.fillRect(x0 + bw - 3, y0, 6, bh);
     }
@@ -520,8 +549,9 @@ export class BattleScene extends BaseScene {
       this.resume();
       this.match.surrender(0);
     }, { color: 0x6a2420, size: 28 });
-    const b3 = button(this, W / 2, 795, 380, 80, 'Menü', () => this.scene.start('Menu'), { size: 28 });
-    c.add([shade, p, t, b1, b2, b3]);
+    c.add([shade, p, t, b1, b2]);
+    // Im Arenenmodus kein Verlassen ohne Wertung: Aufgeben zählt als verlorene Map
+    if (!this.actx) c.add(button(this, W / 2, 795, 380, 80, 'Menü', () => this.scene.start('Menu'), { size: 28 }));
     this.pauseLayer = c;
   }
 
@@ -934,7 +964,7 @@ export class BattleScene extends BaseScene {
         this.timerText.setText(formatTime(rem));
         const ot = m.phase === 'overtime';
         this.timerText.setColor(ot ? '#ffa040' : rem <= 60 ? '#ffd070' : C.text);
-        this.subText.setText(ot ? 'Verlängerung' : rem <= 60 ? 'Doppeltes Mana!' : `Bot: ${m.config.balance.bot[this.difficulty].name}`);
+        this.subText.setText(ot ? 'Verlängerung' : rem <= 60 ? 'Doppeltes Mana!' : this.actx ? `${this.actx.opponent.name} · ${this.actx.opponent.elo} ELO` : `Bot: ${m.config.balance.bot[this.difficulty].name}`);
       }
       this.crownTexts[0].setText(`Du: ${m.players[0].crowns}`);
       this.crownTexts[1].setText(`Bot: ${m.players[1].crowns}`);
@@ -954,6 +984,7 @@ export class BattleScene extends BaseScene {
     this.ended = true;
     this.deselect();
     const r = this.match.result!;
+    if (this.actx) return this.finishArena();
     const save = loadSave();
     let newRecord = false;
     if (this.mode === 'survival') {
@@ -980,5 +1011,35 @@ export class BattleScene extends BaseScene {
     this.toastText.setText(banner).setAlpha(1).setScale(1.3).setFontSize(48);
     const data: ResultData = { result: r, mode: this.mode, difficulty: this.difficulty, newRecord };
     this.time.delayedCall(1800, () => this.scene.start('Result', data));
+  }
+
+  /** Ende einer Arena- oder Turnier-Map: Wertung eintragen, Marker löschen, Ergebnis zeigen. Alte Statistik bleibt unberührt. */
+  private finishArena(): void {
+    const ctx = this.actx!;
+    const r = this.match.result!;
+    const outcome: Outcome = r.winner === 0 ? 'win' : r.winner === 1 ? 'loss' : 'draw';
+    const svc = arena();
+    // Marker zuerst löschen, damit die Map niemals doppelt zählt
+    svc.markEnd();
+    const data: ArenaResultData = { ctx, outcome, rated: null, decided: true, seriesWon: false, champion: false, eliminated: false };
+    if (ctx.kind === 'ladder') {
+      data.rated = svc.recordLadder(ctx.opponent.id, ctx.opponent.name, ctx.opponent.elo, outcome);
+      data.seriesWon = outcome === 'win';
+    } else if (outcome !== 'draw') {
+      // Unentschieden im Turnier: die Map wird wiederholt (keine Wertung)
+      const res = svc.recordTournamentMap(outcome === 'win');
+      data.rated = res.rated;
+      data.decided = res.outcome.decided;
+      data.seriesWon = res.outcome.won;
+      data.champion = !!res.trophy;
+      data.eliminated = res.outcome.decided && !res.outcome.won;
+      data.series = { bestOf: res.outcome.series.bestOf, maps: [...res.outcome.series.maps], winners: [...res.outcome.series.winners] };
+    } else data.decided = false;
+    const win = outcome === 'win';
+    playSound(win ? 'win' : outcome === 'loss' ? 'lose' : 'click');
+    vibrate(win ? 'success' : 'error');
+    this.tweens.killTweensOf(this.toastText);
+    this.toastText.setText(win ? 'Sieg!' : outcome === 'loss' ? 'Niederlage' : 'Unentschieden').setAlpha(1).setScale(1.3).setFontSize(48);
+    this.time.delayedCall(1800, () => this.scene.start('ArenaResult', data));
   }
 }

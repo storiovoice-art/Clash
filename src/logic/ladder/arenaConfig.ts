@@ -87,6 +87,52 @@ export interface ArenaConfig {
     tacticThresholds: Record<TacticKey, number>;
   };
   archetypes: ArchetypeDef[];
+  tournament: TournamentConfig;
+  ladder: { bestOf: number; neutralColor: string };
+  maps: { themes: MapTheme[] };
+}
+
+/** Optische Variante des Spielfelds. */
+export interface MapTheme {
+  bg: string;
+  frame: [string, string];
+  grassOwn: [string, string];
+  grassEnemy: [string, string];
+  path: [string, number];
+  river: [string, string];
+  wave: string;
+  bank: string;
+  bridge: [string, string];
+  /** Art der Deko-Elemente */
+  deco: string;
+  decoColors: [string, string];
+}
+
+export interface PrestigeDef {
+  /** Typ im Namen, z. B. "Cup" */
+  type: string;
+  /** Trophäen-Stufe, z. B. "Bronze" */
+  tier: string;
+  color: string;
+  /** ELO-Aufschlag des Teilnehmerfeldes auf die eigene ELO */
+  eloBonus: number;
+  /** Streuung der Bot-ELO um den Zielwert */
+  spread: number;
+  /** erlaubte Deck-Stufen der Bots */
+  archetypeTiers: number[];
+  finalBestOf: number;
+}
+
+export interface TournamentConfig {
+  places: string[];
+  prestige: PrestigeDef[];
+  prestigeByArena: number[];
+  upChance: number;
+  downChance: number;
+  seriesBestOf: number;
+  recentNames: number;
+  minArchetypes: number;
+  roundNames: string[];
 }
 
 export function validateArenaConfig(c: ArenaConfig): string[] {
@@ -106,6 +152,17 @@ export function validateArenaConfig(c: ArenaConfig): string[] {
     for (const id of a.deck) if (!cards.cardById[id]) errs.push(`Archetyp ${a.id}: unbekannte Karte '${id}'`);
   }
   for (let t = 1; t <= 3; t++) if (!c.archetypes.some((a) => a.tier === t)) errs.push(`archetypes: keine Decks der Stufe ${t}`);
+  const t = c.tournament;
+  if (t.prestige.length !== 4) errs.push('tournament.prestige: braucht 4 Stufen');
+  if (t.prestigeByArena.length !== n) errs.push('tournament.prestigeByArena: ein Wert je Arena');
+  for (const p of t.prestige) {
+    if (![1, 3, 5].includes(p.finalBestOf)) errs.push(`Prestige ${p.type}: finalBestOf muss 1, 3 oder 5 sein`);
+    const ids = new Set(c.archetypes.filter((a) => p.archetypeTiers.includes(a.tier)).map((a) => a.id));
+    if (ids.size < t.minArchetypes) errs.push(`Prestige ${p.type}: zu wenige Archetypen für ${t.minArchetypes} verschiedene`);
+  }
+  if (t.places.length < t.recentNames + 1) errs.push('tournament.places: zu wenige Namen');
+  if (t.roundNames.length !== 3) errs.push('tournament.roundNames: braucht 3 Runden');
+  if (c.maps.themes.length !== n) errs.push('maps.themes: eine Map je Arena');
   return errs;
 }
 

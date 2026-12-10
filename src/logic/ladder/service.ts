@@ -5,6 +5,22 @@ import { createBotPool, findOpponent, normalizePool, setBotElo, type PoolBot } f
 import { archetypeForElo, botSetupForElo, type EloBotSetup } from './botStrength';
 import type { ArchetypeDef } from './arenaConfig';
 import { defaultProfile, normalizeProfile, validateName, type PlayerProfile } from './profile';
+import { arenaOf } from './elo';
+import { getArenaConfig } from './arenaConfig';
+import {
+  generateTournament,
+  normalizeTournament,
+  opponentOf,
+  playerScoreText,
+  playerSeries,
+  recordPlayerMap,
+  roundName,
+  simulateToEnd,
+  trophyFor,
+  type MapOutcome,
+  type Tournament,
+  type Trophy,
+} from './tournament';
 
 /** Alles, was ein Ladder-Match über den Gegner braucht. */
 export interface LadderOpponent {
@@ -90,7 +106,138 @@ export class ArenaService {
     if (!marker) return null;
     let result: RatedResult | null = null;
     if (marker.kind === 'ladder') result = this.recordLadder(marker.botId, marker.opponent, marker.oppElo, 'loss');
+    else {
+      const t = this.tournament();
+      const s = t ? playerSeries(t) : null;
+      // nur, wenn genau diese Map noch offen ist
+      if (t && s && t.status === 'active' && t.id === marker.tournamentId && t.round === marker.round && s.winners.length === marker.map) {
+        result = this.recordTournamentMap(false).rated;
+      }
+    }
     return { marker, result };
+  }
+
+  // ---------------------------------------------------------------- Turniere
+
+  private activeTournament: Tournament | null | undefined;
+
+  /** Das eine gespeicherte Turnier (Vorschau, laufend oder beendet) oder null. */
+  tournament(): Tournament | null {
+    if (this.activeTournament === undefined) this.activeTournament = normalizeTournament(this.store.read(KEYS.tournament));
+    return this.activeTournament;
+  }
+
+  saveTournament(): void {
+    if (this.activeTournament) this.store.write(KEYS.tournament, this.activeTournament);
+    else this.store.remove(KEYS.tournament);
+  }
+
+  /** Neues zufälliges Turnier als Vorschau ("Neu würfeln" erzeugt ein anderes). */
+  newTournament(now = Date.now()): Tournament {
+    const profile = this.profile() ?? this.suggestProfile();
+    const p = this.progress;
+    const t = generateTournament(this.rng, { name: profile.name, avatar: profile.avatar, elo: p.stats.elo }, arenaOf(p.stats.elo), p.recentTournamentNames, now);
+    p.recentTournamentNames.push(t.name);
+    const keep = getArenaConfig().tournament.recentNames;
+    if (p.recentTournamentNames.length > keep) p.recentTournamentNames.splice(0, p.recentTournamentNames.length - keep);
+    this.saveProgress();
+    this.activeTournament = t;
+    this.saveTournament();
+    return t;
+  }
+
+  /** "Teilnehmen": Vorschau wird zum laufenden Turnier. */
+  joinTournament(): Tournament | null {
+    const t = this.tournament();
+    if (!t || t.status !== 'preview') return t;
+    t.status = 'active';
+    this.progress.stats.tournamentsPlayed++;
+    this.saveProgress();
+    this.saveTournament();
+    return t;
+  }
+
+  /**
+   * Eine Map der aktuellen Turnierserie eintragen. Bei entschiedener Serie wird die ELO genau einmal
+   * angewendet (Formel mit der ELO des Serien-Gegners); bei Turniersieg gibt es die Trophäe.
+   */
+  recordTournamentMap(playerWon: boolean): { outcome: MapOutcome; rated: RatedResult | null; trophy: Trophy | null } {
+    const t = this.tournament();
+    if (!t) throw new Error('Kein Turnier');
+    const series = playerSeries(t)!;
+    const opp = opponentOf(t, series);
+    const outcome = recordPlayerMap(t, playerWon, this.rng);
+    let rated: RatedResult | null = null;
+    let trophy: Trophy | null = null;
+    if (outcome.decided && !series.eloApplied) {
+      series.eloApplied = true;
+      rated = recordResult(this.progress, {
+        kind: 'tournament',
+        opponent: opp.name,
+        oppElo: opp.elo,
+        outcome: outcome.won ? 'win' : 'loss',
+        label: `${roundName(outcome.round)} ${playerScoreText(t, series)}`,
+      });
+      series.eloDelta = rated.delta;
+      if (t.status === 'champion') {
+        this.progress.stats.tournamentsWon++;
+        trophy = trophyFor(t);
+        if (trophy) this.addTrophy(trophy);
+      }
+      this.saveProgress();
+    }
+    this.saveTournament();
+    return { outcome, rated, trophy };
+  }
+
+  /** "Turnier verlassen": zählt als ausgeschieden. Eine angefangene Serie wird als verloren gewertet. */
+  leaveTournament(): RatedResult | null {
+    const t = this.tournament();
+    if (!t) return null;
+    let rated: RatedResult | null = null;
+    if (t.status === 'active') {
+      const s = playerSeries(t);
+      if (s && s.winners.length > 0) {
+        // restliche Maps als Niederlage, bis die Serie entschieden ist
+        while (t.status === 'active' && playerSeries(t) === s) rated = this.recordTournamentMap(false).rated ?? rated;
+      } else {
+        t.status = 'eliminated';
+        t.eliminatedIn = t.round;
+        simulateToEnd(t, this.rng);
+      }
+    }
+    this.activeTournament = null;
+    this.saveTournament();
+    return rated;
+  }
+
+  /** Beendetes Turnier entfernen (z. B. vor "Neues Turnier"). */
+  clearTournament(): void {
+    this.activeTournament = null;
+    this.saveTournament();
+  }
+
+  // ---------------------------------------------------------------- Trophäen
+
+  trophies(): Trophy[] {
+    const raw = this.store.read<Trophy[]>(KEYS.trophies);
+    return Array.isArray(raw) ? raw.filter((t) => t && typeof t.name === 'string' && t.bracket) : [];
+  }
+
+  trophyCount(): number {
+    return this.trophies().length;
+  }
+
+  private addTrophy(t: Trophy): void {
+    const list = this.trophies();
+    if (list.some((x) => x.id === t.id)) return;
+    list.unshift(t);
+    this.store.write(KEYS.trophies, list);
+  }
+
+  /** "Trophäen löschen" */
+  clearTrophies(): void {
+    this.store.remove(KEYS.trophies);
   }
 
   // ---------------------------------------------------------------- Profil
@@ -125,6 +272,8 @@ export class ArenaService {
     this.store.remove(KEYS.progress);
     this.store.remove(KEYS.bots);
     this.store.remove(KEYS.abort);
+    this.store.remove(KEYS.tournament);
+    this.activeTournament = undefined;
     this.progress = this.store.loadProgress();
     this.progress.recentTournamentNames = recent;
     this.pool = null;

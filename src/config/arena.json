@@ -317,5 +317,215 @@
       "tier": 3,
       "deck": ["rammbock", "graeber", "ritter", "babydrache", "drache", "skelettarmee", "flammentopf", "koboldfass"]
     }
-  ]
+  ],
+  "tournament": {
+    "_info": "Turniere: 8 Teilnehmer, K.-o.-System. Prestige 1 bis 4 bestimmt Finalformat, Feldstärke (ELO-Aufschlag), Farbe und Trophäe.",
+    "places": [
+      "Rabenwald",
+      "Eisenkrone",
+      "Nebelmoor",
+      "Knochenacker",
+      "Glutfeste",
+      "Frostzinnen",
+      "Drachenschlucht",
+      "Himmelsbastion",
+      "Schattenpass",
+      "Silberhain",
+      "Donnerfels",
+      "Mondsee",
+      "Aschenfeld",
+      "Sturmspitze",
+      "Dornenburg",
+      "Kristallgrotte",
+      "Wolfsheim",
+      "Sonnwendtal",
+      "Kupferberg",
+      "Grauwacht",
+      "Blutmond",
+      "Sternenfall",
+      "Krähenhorst",
+      "Eichenwall"
+    ],
+    "prestige": [
+      {
+        "type": "Cup",
+        "tier": "Bronze",
+        "color": "#c0783a",
+        "eloBonus": -60,
+        "spread": 220,
+        "archetypeTiers": [1, 2],
+        "finalBestOf": 3
+      },
+      {
+        "type": "Challenger League",
+        "tier": "Silber",
+        "color": "#c8d0e0",
+        "eloBonus": 0,
+        "spread": 200,
+        "archetypeTiers": [2],
+        "finalBestOf": 3
+      },
+      {
+        "type": "Masters",
+        "tier": "Gold",
+        "color": "#e8b64a",
+        "eloBonus": 120,
+        "spread": 180,
+        "archetypeTiers": [2, 3],
+        "finalBestOf": 5
+      },
+      {
+        "type": "Grand Championship",
+        "tier": "Kristall",
+        "color": "#8ae0ff",
+        "eloBonus": 250,
+        "spread": 160,
+        "archetypeTiers": [3],
+        "finalBestOf": 5
+      }
+    ],
+    "prestigeByArena": [1, 1, 1, 2, 2, 2, 3, 3, 3, 4],
+    "upChance": 0.3,
+    "downChance": 0.2,
+    "seriesBestOf": 3,
+    "recentNames": 10,
+    "minArchetypes": 4,
+    "roundNames": ["Viertelfinale", "Halbfinale", "Finale"]
+  },
+  "ladder": { "bestOf": 1, "neutralColor": "#7a86a8" },
+  "maps": {
+    "_info": "Optische Varianten des Spielfelds (eine je Arena). Aufteilung, Trefferflächen und Regeln sind bei allen Maps gleich. path = [Farbe, Deckkraft].",
+    "themes": [
+      {
+        "bg": "#1a1712",
+        "frame": ["#4a4236", "#36302a"],
+        "grassOwn": ["#6a7a3c", "#728444"],
+        "grassEnemy": ["#64743a", "#6c7e40"],
+        "path": ["#b8a070", 0.35],
+        "river": ["#3a6a80", "#4a84a0"],
+        "wave": "#a8d0e0",
+        "bank": "#6a5a3a",
+        "bridge": ["#8a5e32", "#5a3a1a"],
+        "deco": "bones",
+        "decoColors": ["#efe6cc", "#c8bca0"]
+      },
+      {
+        "bg": "#101814",
+        "frame": ["#38463c", "#2a362e"],
+        "grassOwn": ["#3e6a52", "#447458"],
+        "grassEnemy": ["#3a644c", "#406e52"],
+        "path": ["#7a8a6a", 0.35],
+        "river": ["#2a4a48", "#3a6260"],
+        "wave": "#9ac8b8",
+        "bank": "#4a4a32",
+        "bridge": ["#6a5232", "#423018"],
+        "deco": "reeds",
+        "decoColors": ["#6a9a5a", "#dcefe6"]
+      },
+      {
+        "bg": "#0e140e",
+        "frame": ["#2e3a2e", "#222c22"],
+        "grassOwn": ["#2e5a32", "#346438"],
+        "grassEnemy": ["#2a542e", "#305e34"],
+        "path": ["#8a7a5a", 0.35],
+        "river": ["#24507a", "#2e6494"],
+        "wave": "#9fd0f0",
+        "bank": "#4a3a24",
+        "bridge": ["#7a5230", "#4a3018"],
+        "deco": "trees",
+        "decoColors": ["#1a3a1e", "#16121e"]
+      },
+      {
+        "bg": "#14161a",
+        "frame": ["#4a505a", "#363a42"],
+        "grassOwn": ["#5a6a5a", "#627262"],
+        "grassEnemy": ["#566656", "#5e6e5e"],
+        "path": ["#9a9a9a", 0.4],
+        "river": ["#3a5a7a", "#4a6e92"],
+        "wave": "#b8d0e8",
+        "bank": "#5a5a5a",
+        "bridge": ["#6a6e78", "#3a3e48"],
+        "deco": "stones",
+        "decoColors": ["#8a909a", "#5a606a"]
+      },
+      {
+        "bg": "#1c120c",
+        "frame": ["#5a3a24", "#42281a"],
+        "grassOwn": ["#8a5a32", "#946238"],
+        "grassEnemy": ["#84542e", "#8e5c34"],
+        "path": ["#c89a62", 0.35],
+        "river": ["#2c5a70", "#3a7088"],
+        "wave": "#a0d0e0",
+        "bank": "#5a3218",
+        "bridge": ["#6a3e1e", "#3e2410"],
+        "deco": "rocks",
+        "decoColors": ["#6a3a1a", "#c84a1e"]
+      },
+      {
+        "bg": "#0c0a12",
+        "frame": ["#3a3446", "#2a2434"],
+        "grassOwn": ["#3a3446", "#40394c"],
+        "grassEnemy": ["#363042", "#3c3548"],
+        "path": ["#6a5a7a", 0.4],
+        "river": ["#2a1a3a", "#3a2456"],
+        "wave": "#b46aff",
+        "bank": "#2a2232",
+        "bridge": ["#4a4052", "#2a2232"],
+        "deco": "candles",
+        "decoColors": ["#d8d0bc", "#b46aff"]
+      },
+      {
+        "bg": "#140a08",
+        "frame": ["#3a2420", "#2a1a16"],
+        "grassOwn": ["#3a2a28", "#42302c"],
+        "grassEnemy": ["#362624", "#3e2c28"],
+        "path": ["#6a4a3a", 0.4],
+        "river": ["#c0400e", "#f07a1a"],
+        "wave": "#ffd060",
+        "bank": "#2a1a16",
+        "bridge": ["#4a3a36", "#2a1e1a"],
+        "deco": "embers",
+        "decoColors": ["#ff7a2a", "#ffd060"]
+      },
+      {
+        "bg": "#141c26",
+        "frame": ["#8aa0b8", "#6a8098"],
+        "grassOwn": ["#d8e4ee", "#e2ecf4"],
+        "grassEnemy": ["#d2dee8", "#dce6f0"],
+        "path": ["#a8b8c8", 0.5],
+        "river": ["#7ab0d8", "#a6d0ee"],
+        "wave": "#ffffff",
+        "bank": "#8aa0b8",
+        "bridge": ["#9a7a5a", "#6a4a2a"],
+        "deco": "ice",
+        "decoColors": ["#ffffff", "#8ad8ff"]
+      },
+      {
+        "bg": "#18203a",
+        "frame": ["#b8b0d0", "#8a82a8"],
+        "grassOwn": ["#c4c6da", "#cccee2"],
+        "grassEnemy": ["#bec0d4", "#c6c8dc"],
+        "path": ["#e8d8a0", 0.4],
+        "river": ["#7ab8f0", "#a6d4ff"],
+        "wave": "#ffffff",
+        "bank": "#a8a0c0",
+        "bridge": ["#e8dcb8", "#b8a878"],
+        "deco": "clouds",
+        "decoColors": ["#ffffff", "#e8d8a0"]
+      },
+      {
+        "bg": "#0c0818",
+        "frame": ["#4a3a6a", "#2e2448"],
+        "grassOwn": ["#4a3a6a", "#523f74"],
+        "grassEnemy": ["#463666", "#4e3c70"],
+        "path": ["#c8a04a", 0.3],
+        "river": ["#2a2a6a", "#3a3a8a"],
+        "wave": "#b9a6ff",
+        "bank": "#2a2040",
+        "bridge": ["#5a4a7a", "#3a2a5a"],
+        "deco": "banners",
+        "decoColors": ["#e8b64a", "#7a2ab0"]
+      }
+    ]
+  }
 }
