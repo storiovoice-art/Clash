@@ -75,6 +75,35 @@ export interface Entity {
   charge: { after: number; speedMultiplier: number } | null;
   /** Gift, das die eigenen Treffer verursachen (Hexe) */
   poison: PoisonDef | null;
+  /** Heldenfähigkeit dieser platzierten Einheit (null = kein Held, auch Klone und Beschwörungen) */
+  hero: HeroState | null;
+  /** Restzeit betäubt (wie eingefroren, aber durch Fähigkeiten) */
+  stun: number;
+  /** Schildwall: Restzeit und Anteil des Schadens, der noch ankommt */
+  shield: number;
+  shieldFactor: number;
+  /** Feuerraserei: Restzeit, Schadensfaktor und Faktor für den Flammenbereich */
+  frenzy: number;
+  frenzyDamage: number;
+  frenzySplash: number;
+  /** Verlangsamung (Schleimflut): Restzeit und Faktor auf Lauf- und Angriffstempo */
+  slowTime: number;
+  slowFactor: number;
+  /** Spott: bevorzugt diese Entität angreifen, solange die Zeit läuft */
+  tauntId: number | null;
+  tauntTime: number;
+}
+
+/** Zustand einer Heldenfähigkeit auf einer platzierten Einheit. */
+export interface HeroState {
+  cardId: string;
+  ability: string;
+  /** Restliche Aufladezeit in Sekunden (0 = bereit) */
+  cooldown: number;
+  /** Volle Aufladezeit (für den Ladering) */
+  maxCooldown: number;
+  /** Platzierungsreihenfolge (für die Reihenfolge der Knöpfe) */
+  order: number;
 }
 
 export interface Projectile {
@@ -109,6 +138,7 @@ export function isHittable(e: Entity): boolean {
 export function statusDefaults(team: Team): Pick<
   Entity,
   'frozen' | 'invisible' | 'burrowTimer' | 'burrowFrom' | 'poisonTime' | 'poisonDps' | 'poisonSlow' | 'poisonTeam' | 'poisonTick' | 'rage' | 'rageSpeed' | 'rageRate' | 'rageDamage' | 'clone' | 'walkTime' | 'charge' | 'poison'
+  | 'hero' | 'stun' | 'shield' | 'shieldFactor' | 'frenzy' | 'frenzyDamage' | 'frenzySplash' | 'slowTime' | 'slowFactor' | 'tauntId' | 'tauntTime'
 > {
   return {
     frozen: 0,
@@ -128,6 +158,17 @@ export function statusDefaults(team: Team): Pick<
     walkTime: 0,
     charge: null,
     poison: null,
+    hero: null,
+    stun: 0,
+    shield: 0,
+    shieldFactor: 1,
+    frenzy: 0,
+    frenzyDamage: 1,
+    frenzySplash: 1,
+    slowTime: 0,
+    slowFactor: 1,
+    tauntId: null,
+    tauntTime: 0,
   };
 }
 
@@ -137,6 +178,7 @@ export function effectiveSpeed(e: Entity): number {
   if (e.rage > 0) s *= e.rageSpeed;
   if (e.poisonTime > 0) s *= e.poisonSlow;
   if (e.charge && e.walkTime >= e.charge.after) s *= e.charge.speedMultiplier;
+  if (e.slowTime > 0) s *= e.slowFactor;
   return s;
 }
 
@@ -145,12 +187,19 @@ export function attackRate(e: Entity): number {
   let r = 1;
   if (e.rage > 0) r *= e.rageRate;
   if (e.poisonTime > 0) r *= e.poisonSlow;
+  if (e.slowTime > 0) r *= e.slowFactor;
   return r;
 }
 
-/** Schaden eines Angriffs mit Wut-Buff. */
+/** Schaden eines Angriffs mit Wut-Buff und Feuerraserei. */
 export function effectiveDamage(e: Entity): number {
-  return e.rage > 0 ? Math.round(e.damage * e.rageDamage) : e.damage;
+  const d = e.rage > 0 ? Math.round(e.damage * e.rageDamage) : e.damage;
+  return e.frenzy > 0 ? d * e.frenzyDamage : d;
+}
+
+/** Ist die Einheit handlungsunfähig (eingefroren oder betäubt)? */
+export function isDisabled(e: Entity): boolean {
+  return e.frozen > 0 || e.stun > 0;
 }
 
 export function isStructure(e: Entity): boolean {

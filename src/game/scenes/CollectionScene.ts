@@ -16,7 +16,7 @@ import { loadSave } from '../storage';
 import { H, RENDER_SCALE, W } from '../ui';
 import { coinChip, formatCoins, type CoinChip } from '../coinUi';
 import { progression } from '../progressStorage';
-import { getProgressionConfig } from '../../logic/progress/progressionConfig';
+import { getProgressionConfig, heroDef } from '../../logic/progress/progressionConfig';
 import { cardStatsAt } from '../../logic/progress/levels';
 import { playSound } from '../sound';
 import { vibrate } from '../native';
@@ -53,6 +53,11 @@ interface Detail {
   levelBox: Phaser.GameObjects.Container;
   levelTop: number;
   changed: boolean;
+  /** Bodenpunkte der beiden Vorschau-Figuren (für Heldenkrone und Fähigkeits-Vorschau) */
+  figSpots: { x: number; y: number; img: Phaser.GameObjects.Image }[];
+  heroDecor: Phaser.GameObjects.Container;
+  /** Aura unter den Figuren */
+  heroUnder: Phaser.GameObjects.Container;
 }
 
 function listKey(unitId: string): string {
@@ -226,7 +231,8 @@ export class CollectionScene extends MenuBase {
     const ph = 1140;
     const panel = menuPanel(this, px, py, pw, ph, true, 0.97);
     const block = this.add.zone(px + pw / 2, py + ph / 2, pw, ph).setInteractive();
-    root.add([shade, panel, block]);
+    const heroUnder = this.add.container(0, 0);
+    root.add([shade, panel, block, heroUnder]);
     root.add(mtxt(this, W / 2, py + 46, card.name, 34, M.goldLight, { title: true }));
     root.add(mtxt(this, W / 2, py + 84, `${cardTypeName(card)} · ${card.cost} Mana`, 18, M.textDim, { bold: false }));
     // Münzstand bleibt über dem Panel sichtbar
@@ -236,6 +242,7 @@ export class CollectionScene extends MenuBase {
     const players: FigurePlayer[] = [];
     const stars: Phaser.GameObjects.Image[] = [];
     const keys: string[] = [];
+    const figSpots: Detail['figSpots'] = [];
     const buttons: Partial<Record<PreviewMode, MenuButton>> = {};
     let info: Phaser.GameObjects.Text | null = null;
     if (def && unit && unitId) {
@@ -259,6 +266,7 @@ export class CollectionScene extends MenuBase {
         root.add(mtxt(this, s.x, groundY + DETAIL_FIG * 0.72 + lift, s.label, 20, s.color));
         players.push(new FigurePlayer(img, def, unit, fhd, s.team * 0.37, this.low));
         stars.push(star);
+        figSpots.push({ x: s.x, y: groundY + lift * 0, img });
       }
       const labels: [PreviewMode, string][] = [
         ['idle', 'Stehen'],
@@ -286,11 +294,15 @@ export class CollectionScene extends MenuBase {
     }
 
     const levelTop = py + 510;
+    // Heldenschmuck (Aura unter, Krone über den Figuren) liegt in einem eigenen Container
+    const heroDecor = this.add.container(0, 0);
+    root.add(heroDecor);
     const levelBox = this.add.container(0, 0);
     root.add(levelBox);
     root.add(menuButton(this, W / 2, py + ph - 56, 260, 72, 'Schließen', () => this.closeDetail(), { size: 24 }));
 
-    this.detail = { root, players, stars, starLife: [0, 0], keys, opened: performance.now(), buttons, info, card, levelBox, levelTop, changed: false };
+    this.detail = { root, players, stars, starLife: [0, 0], keys, opened: performance.now(), buttons, info, card, levelBox, levelTop, changed: false, figSpots, heroDecor, heroUnder };
+    this.refreshHeroDecor();
     this.buildLevelBox(chip, false);
     if (players.length) this.setDetailMode('idle');
     root.setAlpha(0);
@@ -369,6 +381,8 @@ export class CollectionScene extends MenuBase {
       else box.add(mtxt(this, W / 2, by + 56, `Level ${lv} → ${lv + 1}`, 18, M.textDim, { bold: false }));
     }
 
+    if (heroDef(card.id)) this.buildHeroBox(chip, by + 92);
+
     if (justUpgraded) {
       // Aufwertung: Glanz über der Leiste, Zahl springt hoch
       lvText.setScale(1.6);
@@ -380,6 +394,152 @@ export class CollectionScene extends MenuBase {
       box.add(sweep);
       this.tweens.add({ targets: sweep, x: x1 + 60, alpha: 0, duration: 520, ease: 'Sine.easeInOut' });
     }
+  }
+
+  /** Heldenbereich: Aufwerten (ab Mindestlevel, kostet Münzen) bzw. Fähigkeit mit Vorschau. */
+  private buildHeroBox(chip: CoinChip, top: number): void {
+    const d = this.detail!;
+    const box = d.levelBox;
+    const hd = heroDef(d.card.id)!;
+    const pc = getProgressionConfig();
+    const prog = progression();
+    const isHero = prog.isHero(d.card.id);
+    const g = this.add.graphics();
+    g.lineStyle(2, 0xb08a3a, 0.6);
+    g.lineBetween(70, top - 22, W - 70, top - 22);
+    box.add(g);
+    box.add(this.add.image(84, top + 8, 'ui_heroStar').setDisplaySize(30, 30));
+    box.add(mtxt(this, 106, top + 8, isHero ? `Held: ${hd.name}` : `Heldenstufe: ${hd.name}`, 24, M.goldLight, { origin: [0, 0.5], title: true }));
+    const cd = `${hd.cooldown.toLocaleString('de-DE')} s`;
+    box.add(mtxt(this, W - 70, top + 8, `Abklingzeit ${cd}`, 17, M.textDim, { origin: [1, 0.5], bold: false }));
+    box.add(mtxt(this, 70, top + 46, `Fähigkeit „${hd.abilityName}“: ${hd.description}`, 17, M.text, { origin: [0, 0], bold: false, wrap: W - 140, align: 'left' }));
+    const by = top + 140;
+    if (isHero) {
+      const b = menuButton(this, W / 2, by, 330, 62, 'Fähigkeit ansehen', () => this.previewAbility(), { size: 22 });
+      box.add(b);
+      return;
+    }
+    const chk = prog.checkHero(d.card.id);
+    const b = menuButton(this, W / 2 - 92, by, 360, 62, `Zum Helden  ${formatCoins(pc.heroes.cost)}`, () => this.doHeroUnlock(chip), { style: 'primary', icon: 'ui_coin', size: 22 });
+    b.setEnabled(chk.ok);
+    box.add(b);
+    box.add(menuButton(this, W / 2 + 196, by, 190, 62, 'Ansehen', () => this.previewAbility(), { size: 20 }));
+    let hint = 'Einmalig und dauerhaft. Mana und Werte bleiben gleich.';
+    if (!chk.ok && chk.reason === 'level') hint = `Erst ab Level ${pc.heroes.minLevel} möglich.`;
+    else if (!chk.ok && chk.reason === 'coins') hint = `Es fehlen ${formatCoins(chk.missing ?? 0)} Münzen.`;
+    box.add(mtxt(this, W / 2, by + 46, hint, 16, chk.ok ? M.textDim : M.bad, { bold: false }));
+  }
+
+  private doHeroUnlock(chip: CoinChip): void {
+    const d = this.detail;
+    if (!d) return;
+    if (!progression().unlockHero(d.card.id)) {
+      playSound('error');
+      return;
+    }
+    playSound('win');
+    vibrate('success');
+    d.changed = true;
+    chip.refresh(true);
+    this.refreshHeroDecor(true);
+    this.buildLevelBox(chip, false);
+    this.previewAbility();
+  }
+
+  /** Krone und Aura über den Vorschau-Figuren, sobald die Karte ein Held ist. */
+  private refreshHeroDecor(celebrate = false): void {
+    const d = this.detail!;
+    d.heroDecor.removeAll(true);
+    d.heroUnder.removeAll(true);
+    if (!progression().isHero(d.card.id)) return;
+    for (const f of d.figSpots) {
+      const aura = this.add.image(f.x, f.y + DETAIL_FIG * 0.36, 'fx_circle').setTint(0xf2c14e).setAlpha(0.4);
+      aura.setDisplaySize(DETAIL_FIG * 1.5, DETAIL_FIG * 0.62);
+      const crown = this.add.image(f.x, f.y - DETAIL_FIG * 0.66, 'fx_herocrown').setDisplaySize(DETAIL_FIG * 0.4, DETAIL_FIG * 0.3);
+      d.heroUnder.add(aura);
+      d.heroDecor.add(crown);
+      this.tweens.add({ targets: crown, y: crown.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: aura, alpha: 0.25, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (celebrate) {
+        crown.setScale(crown.scaleX * 2.2).setAlpha(0);
+        this.tweens.add({ targets: crown, scaleX: crown.scaleX / 2.2, scaleY: crown.scaleY / 2.2, alpha: 1, duration: 500, ease: 'Back.easeOut' });
+      }
+    }
+  }
+
+  /** Vorschau der Fähigkeit an der eigenen Figur (Effekt je Fähigkeit, nur Darstellung). */
+  private previewAbility(): void {
+    const d = this.detail;
+    if (!d) return;
+    const hd = heroDef(d.card.id);
+    if (!hd) return;
+    const spot = d.figSpots[0] ?? { x: W / 2, y: 330, img: null as unknown as Phaser.GameObjects.Image };
+    const x = spot.x;
+    const y = spot.y + DETAIL_FIG * 0.3;
+    if (d.players.length) this.setDetailMode('attack');
+    const colors: Record<string, [number, number]> = {
+      flammenring: [0xff7a20, 0xffc040],
+      schildwall: [0xf2c14e, 0xfff0b0],
+      erdbeben: [0x9a7a52, 0xd8c8a0],
+      totenruf: [0x9a5ce6, 0xd0b0ff],
+      feuerraserei: [0xff4a18, 0xffd040],
+      schleimflut: [0x5fd05a, 0xb4f08c],
+    };
+    const [c1, c2] = colors[hd.ability];
+    const fx = (tex: string, x0: number, y0: number, d0: number, d1: number, ms: number, a0: number, tint: number, add = false, delay = 0) => {
+      const img = this.add.image(x0, y0, tex).setTint(tint).setDisplaySize(d0, d0 * 0.6).setAlpha(a0);
+      if (add) img.setBlendMode(Phaser.BlendModes.ADD);
+      d.root.add(img);
+      this.tweens.add({ targets: img, displayWidth: d1, displayHeight: d1 * 0.6, alpha: 0, duration: ms, delay, ease: 'Quad.easeOut', onComplete: () => img.destroy() });
+    };
+    const R = DETAIL_FIG * 1.6;
+    playSound('spell');
+    switch (hd.ability) {
+      case 'flammenring':
+        fx('fx_circle', x, y, R * 0.2, R * 1.4, 600, 0.6, c1, true);
+        fx('fx_ring', x, y, R * 0.3, R * 1.5, 650, 1, c2);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const p = this.add.image(x, y, 'fx_circle').setTint(c2).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(22, 22);
+          d.root.add(p);
+          this.tweens.add({ targets: p, x: x + Math.cos(a) * R * 0.7, y: y + Math.sin(a) * R * 0.4, alpha: 0, duration: 600, onComplete: () => p.destroy() });
+        }
+        break;
+      case 'schildwall':
+        fx('fx_ring', x, y, R * 1.4, R * 0.5, 600, 1, c1);
+        for (let i = 0; i < 3; i++) fx('fx_circle', x, spot.y, DETAIL_FIG * 1.5, DETAIL_FIG * 1.1, 900, 0.45, c2, true, i * 350);
+        break;
+      case 'erdbeben':
+        fx('fx_ring', x, y, R * 0.2, R * 1.5, 500, 1, c1);
+        fx('fx_ring', x, y, R * 0.1, R * 1.2, 700, 0.7, c2, false, 120);
+        this.cameras.main.shake(260, 0.006);
+        break;
+      case 'totenruf':
+        fx('fx_circle', x, y, R * 0.4, R * 1.4, 800, 0.5, c1, true);
+        for (let i = 0; i < 4; i++) {
+          const sk = this.add.image(x - 90 + i * 60, y + 10, 'icon_skull').setDisplaySize(40, 40).setAlpha(0);
+          d.root.add(sk);
+          this.tweens.add({ targets: sk, alpha: 1, y: y - 10, duration: 300, delay: 200 + i * 90, yoyo: true, hold: 600, onComplete: () => sk.destroy() });
+        }
+        break;
+      case 'feuerraserei':
+        for (let i = 0; i < 4; i++) fx('fx_circle', x, spot.y, DETAIL_FIG * 0.8, DETAIL_FIG * 1.8, 700, 0.55, i % 2 ? c1 : c2, true, i * 300);
+        if (spot.img) {
+          spot.img.setTint(0xff9a50);
+          this.time.delayedCall(1400, () => spot.img.active && spot.img.clearTint());
+        }
+        break;
+      case 'schleimflut':
+        fx('fx_circle', x, y, R * 0.3, R * 1.4, 700, 0.5, c1);
+        fx('fx_ring', x, y, R * 0.3, R * 1.4, 700, 1, c2);
+        for (let i = 0; i < 3; i++) {
+          const sl = this.add.image(x, y, 'fx_circle').setTint(0x5fd05a).setDisplaySize(30, 22);
+          d.root.add(sl);
+          this.tweens.add({ targets: sl, x: x - 70 + i * 70, y: y + 30, duration: 450, ease: 'Quad.easeOut', yoyo: true, hold: 500, onComplete: () => sl.destroy() });
+        }
+        break;
+    }
+    d.info?.setText(`${hd.abilityName}: ${hd.description}`);
   }
 
   private doUpgrade(chip: CoinChip): void {

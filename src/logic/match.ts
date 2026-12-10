@@ -26,6 +26,8 @@ import { ManaPool, manaMultiplier, type MatchPhase } from './mana';
 import { Rng } from './rng';
 import { WaveDirector } from './survival';
 import { levelFactors, levelOf, scaledSpell, type CardLevels } from './progress/levels';
+import { getProgressionConfig, heroDef, type AbilityId } from './progress/progressionConfig';
+import { abilityBlock, executeAbility, type AbilityBlock } from './heroAbility';
 import type { CardDef, GameConfig, ModeDef, ModeId, PoisonDef, SpellDef, SpellEffect, TargetType, Team, UnitDef, Vec } from './types';
 
 export interface MatchOptions {
@@ -38,6 +40,8 @@ export interface MatchOptions {
   levels?: [CardLevels | null, CardLevels | null];
   /** Überlebens-Wellen mit steigendem Kartenlevel */
   waveLevels?: boolean;
+  /** Heldenkarten je Team (Karten-ids, die als Held mit Fähigkeit kommen) */
+  heroes?: [string[] | null, string[] | null];
 }
 
 export type MatchEvent =
@@ -55,6 +59,7 @@ export type MatchEvent =
   | { type: 'towerDestroyed'; team: Team; role: TowerRole; x: number; y: number }
   /** team darf ab jetzt auf der Bahnhälfte lane der Gegnerseite platzieren */
   | { type: 'zoneUnlocked'; team: Team; lane: 0 | 1 }
+  | { type: 'ability'; team: Team; id: number; ability: AbilityId; x: number; y: number; radius: number }
   | { type: 'cardPlayed'; team: Team; cardId: string; cost: number; x: number; y: number }
   | { type: 'overtime' }
   | { type: 'waveStart'; wave: number }
@@ -146,6 +151,9 @@ export class Match {
     [false, false],
     [false, false],
   ];
+  /** Heldenkarten je Team */
+  readonly heroCards: [Set<string>, Set<string>];
+  private heroOrder = 0;
   private nextId = 1;
 
   constructor(opts: MatchOptions) {
@@ -157,6 +165,7 @@ export class Match {
     this.rng = new Rng(opts.seed ?? (Date.now() & 0xffffffff));
     this.levels = [{ ...(opts.levels?.[0] ?? {}) }, { ...(opts.levels?.[1] ?? {}) }];
     this.waveLevels = !!opts.waveLevels;
+    this.heroCards = [new Set(opts.heroes?.[0] ?? []), new Set(opts.heroes?.[1] ?? [])];
     let pDeck = opts.playerDeck;
     let eDeck = opts.botDeck ?? this.rng.pick(b.botDecks);
     if (this.modeDef.randomDecks) {
@@ -509,9 +518,36 @@ export class Match {
       this.pendingDrops.push({ team, card, x, y, timer: card.drop, level });
       this.events.push({ type: 'drop', team, cardId: card.id, x, y, fromX: from.x, fromY: from.y, delay: card.drop });
     } else {
-      this.spawnFormation(team, card.unit!, card.count ?? 1, x, y, { burrow: true, level, cardId: card.id });
+      const spawned = this.spawnFormation(team, card.unit!, card.count ?? 1, x, y, { burrow: true, level, cardId: card.id });
+      const hd = this.heroCards[team].has(card.id) ? heroDef(card.id) : null;
+      if (hd && spawned[0]) {
+        // Jede platzierte Heldenkarte bringt ihre eigene Fähigkeit mit (erst nach der Aufwärmzeit bereit)
+        const warm = getProgressionConfig().heroes.warmup;
+        spawned[0].hero = { cardId: card.id, ability: hd.ability, cooldown: warm, maxCooldown: warm, order: this.heroOrder++ };
+      }
     }
     return { ok: true };
+  }
+
+  /** Heldenfähigkeit einer eigenen Einheit auslösen. Kostet kein Mana und keine Karte. */
+  useAbility(team: Team, entityId: number): { ok: true } | { ok: false; reason: AbilityBlock | 'team' | 'ended' } {
+    if (this.result) return { ok: false, reason: 'ended' };
+    const e = this.get(entityId);
+    if (e && e.team !== team) return { ok: false, reason: 'team' };
+    const block = abilityBlock(e);
+    if (block !== 'none') return { ok: false, reason: block };
+    const hero = e!.hero!;
+    const def = heroDef(hero.cardId)!;
+    hero.cooldown = def.cooldown;
+    hero.maxCooldown = def.cooldown;
+    const radius = executeAbility(this, e!, def);
+    this.events.push({ type: 'ability', team, id: e!.id, ability: def.ability, x: e!.x, y: e!.y, radius });
+    return { ok: true };
+  }
+
+  /** Lebende Helden eines Teams in Platzierungsreihenfolge. */
+  heroes(team: Team): Entity[] {
+    return this.entities.filter((e) => e.alive && e.team === team && e.hero).sort((a, b) => a.hero!.order - b.hero!.order);
   }
 
   spawnFormation(team: Team, unitId: string, count: number, x: number, y: number, opts: SpawnOptions = {}): Entity[] {
@@ -565,6 +601,8 @@ export class Match {
   }
 
   private updateEntity(e: Entity, dt: number): void {
+    // Heldenfähigkeit lädt ab der Platzierung (auch während Einfrieren oder Betäubung)
+    if (e.hero && e.hero.cooldown > 0) e.hero.cooldown = Math.max(0, e.hero.cooldown - dt);
     if (e.burrowTimer > 0) {
       e.burrowTimer -= dt;
       if (e.burrowTimer <= 0) {
@@ -578,6 +616,13 @@ export class Match {
     }
     // Zustände ablaufen lassen
     if (e.rage > 0) e.rage = Math.max(0, e.rage - dt);
+    if (e.shield > 0) e.shield = Math.max(0, e.shield - dt);
+    if (e.frenzy > 0) e.frenzy = Math.max(0, e.frenzy - dt);
+    if (e.slowTime > 0) e.slowTime = Math.max(0, e.slowTime - dt);
+    if (e.tauntTime > 0) {
+      e.tauntTime = Math.max(0, e.tauntTime - dt);
+      if (e.tauntTime <= 0) e.tauntId = null;
+    }
     if (e.poisonTime > 0) {
       e.poisonTime -= dt;
       e.poisonTick -= dt;
@@ -602,11 +647,17 @@ export class Match {
       e.frozen = Math.max(0, e.frozen - dt);
       return;
     }
+    if (e.stun > 0) {
+      // Betäubt (Erdbeben): wie eingefroren
+      e.stun = Math.max(0, e.stun - dt);
+      return;
+    }
     if (e.cooldown > 0) e.cooldown = Math.max(0, e.cooldown - dt * attackRate(e));
 
     if (e.kind === 'tower' || e.kind === 'building') {
       if (!e.active) return;
-      let t = this.get(e.targetId);
+      const taunter = this.tauntTarget(e);
+      let t = taunter && inAttackRange(e, taunter) ? taunter : this.get(e.targetId);
       if (!t || !isTargetable(t) || !canTarget(e.targets, t) || !inAttackRange(e, t)) {
         t = findNearestTarget(e, this.entities, e.range) ?? undefined;
         e.targetId = t ? t.id : null;
@@ -621,8 +672,15 @@ export class Match {
     e.retargetTimer -= dt;
     let target = this.get(e.targetId);
     if (target && (!isTargetable(target) || !canTarget(e.targets, target))) target = undefined;
+    // Spott (Schildwall): solange er wirkt, ist der Held das Ziel
+    const taunter = this.tauntTarget(e);
+    if (taunter) {
+      target = taunter;
+      e.targetId = taunter.id;
+      e.defaultTarget = false;
+    }
     const locked = target && e.attacking && inAttackRange(e, target);
-    if (!locked && (!target || e.retargetTimer <= 0)) {
+    if (!taunter && !locked && (!target || e.retargetTimer <= 0)) {
       e.retargetTimer = m.retargetInterval;
       e.lane = this.arena.laneOf(e.x);
       const seen = e.invisible ? this.nearestEnemyTower(e) : findNearestTarget(e, this.entities, e.sightRange);
@@ -647,6 +705,12 @@ export class Match {
       e.attacking = false;
       this.moveToRally(e, dt);
     }
+  }
+
+  private tauntTarget(e: Entity): Entity | null {
+    if (e.tauntTime <= 0) return null;
+    const t = this.get(e.tauntId);
+    return t && isTargetable(t) && canTarget(e.targets, t) ? t : null;
   }
 
   /** Unsichtbarer Geist: geht direkt auf den nächsten gegnerischen Turm zu. */
@@ -679,9 +743,11 @@ export class Match {
     }
     const melee = e.projectileSpeed <= 0;
     const damage = effectiveDamage(e);
+    // Feuerraserei vergrößert den Flammenbereich
+    const splash = e.frenzy > 0 ? e.splashRadius * e.frenzySplash : e.splashRadius;
     this.events.push({ type: 'attack', id: e.id, targetId: t.id, melee });
     if (melee) {
-      this.applyHit(e.team, t, damage, e.splashRadius, e.targets, t.x, t.y, e.poison);
+      this.applyHit(e.team, t, damage, splash, e.targets, t.x, t.y, e.poison);
     } else {
       this.projectiles.push({
         id: this.nextId++,
@@ -694,7 +760,7 @@ export class Match {
         ty: t.y,
         speed: e.projectileSpeed,
         damage,
-        splashRadius: e.splashRadius,
+        splashRadius: splash,
         targets: e.targets,
         alive: true,
         visual: e.defId,
@@ -758,6 +824,8 @@ export class Match {
 
   damageEntity(v: Entity, amount: number, byTeam: Team): void {
     if (!v.alive || this.result) return;
+    // Schildwall: nur ein Teil des Schadens kommt an
+    if (v.shield > 0) amount *= v.shieldFactor;
     v.lastHitAt = this.time;
     this.events.push({ type: 'hit', id: v.id, x: v.x, y: v.y, amount });
     if (v.towerRole === 'throne') v.active = true;

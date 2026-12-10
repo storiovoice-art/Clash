@@ -4,6 +4,8 @@
 import { placementOf } from './arena';
 import type { Entity } from './combat';
 import { dps, isTargetable } from './combat';
+import { abilityRadius, heroReady } from './heroAbility';
+import { getProgressionConfig, heroDef } from './progress/progressionConfig';
 import type { Match, MatchEvent } from './match';
 import { Rng } from './rng';
 import type { BotProfile, CardDef, Difficulty, Team, Vec } from './types';
@@ -83,6 +85,11 @@ export class Bot {
   private oppSeen = new Set<string>();
   private oppRecent: string[] = [];
   playsMade = 0;
+  /** Geschick beim Einsatz von Heldenfähigkeiten 0..1 (Arena 6 bis 10) */
+  heroSkill = 0;
+  abilitiesUsed = 0;
+  private heroReadySince = new Map<number, number>();
+  private heroTimer = 0;
 
   constructor(
     private match: Match,
@@ -123,11 +130,79 @@ export class Bot {
     if (m.result) return;
     const b = m.config.balance;
     this.oppManaEstimate = Math.min(b.mana.max, this.oppManaEstimate + dt * b.mana.regenPerSecond * m.currentManaMultiplier);
+    this.heroTimer -= dt;
+    if (this.heroTimer <= 0) {
+      this.heroTimer = 0.25;
+      this.useHeroAbilities();
+    }
     this.thinkTimer -= dt;
     if (this.thinkTimer > 0) return;
     this.thinkTimer = this.profile.thinkInterval * this.rng.range(0.8, 1.2);
     if (m.time < this.profile.startDelay && this.mana < b.mana.max - 0.5) return;
     this.think();
+  }
+
+  // ---------- Heldenfähigkeiten ----------
+
+  /**
+   * Einfache Regeln: Gegnergruppe in Reichweite oder eigener Turm unter Beschuss.
+   * Höhere Arenen reagieren schneller und warten auf weniger Ziele. Kein Mana, kein Mogeln.
+   */
+  private useHeroAbilities(): void {
+    const m = this.match;
+    const heroes = m.heroes(this.team);
+    if (!heroes.length) return;
+    const cfg = getProgressionConfig().heroes.bot;
+    const s = Math.max(0, Math.min(1, this.heroSkill));
+    const reaction = cfg.reaction[0] + (cfg.reaction[1] - cfg.reaction[0]) * s;
+    const minTargets = Math.round(cfg.minTargets[0] + (cfg.minTargets[1] - cfg.minTargets[0]) * s);
+    const ownTowers = m.entities.filter((t) => t.kind === 'tower' && t.team === this.team && t.alive);
+    for (const e of heroes) {
+      if (!heroReady(e)) {
+        this.heroReadySince.delete(e.id);
+        continue;
+      }
+      if (!this.heroReadySince.has(e.id)) this.heroReadySince.set(e.id, m.time);
+      if (m.time - this.heroReadySince.get(e.id)! < reaction) continue;
+      const def = heroDef(e.hero!.cardId);
+      if (!def) continue;
+      const r = abilityRadius(def);
+      let n = 0;
+      let hp = 0;
+      let near5 = 0;
+      for (const v of m.entities) {
+        if (!v.alive || v.team === this.team || v.kind === 'tower' || !isTargetable(v)) continue;
+        const d = Math.hypot(v.x - e.x, v.y - e.y) - v.radius;
+        if (d <= 5) near5++;
+        if (d > r) continue;
+        if (def.ability === 'erdbeben' && v.flying) continue;
+        n++;
+        hp += v.hp;
+      }
+      const nearOwnTower = ownTowers.some((t) => Math.hypot(t.x - e.x, t.y - e.y) <= 7);
+      const towerThreat = nearOwnTower && hp >= cfg.towerThreat;
+      let use = false;
+      switch (def.ability) {
+        case 'flammenring':
+        case 'erdbeben':
+        case 'schleimflut':
+          use = n >= minTargets || (n >= 1 && towerThreat);
+          break;
+        case 'schildwall':
+          use = n >= Math.max(1, minTargets - 1) && m.time - e.lastHitAt < 1.5;
+          break;
+        case 'totenruf':
+          use = near5 >= 1;
+          break;
+        case 'feuerraserei':
+          use = e.attacking && e.targetId !== null;
+          break;
+      }
+      if (use && m.useAbility(this.team, e.id).ok) {
+        this.abilitiesUsed++;
+        this.heroReadySince.delete(e.id);
+      }
+    }
   }
 
   // ---------- Koordinaten ----------

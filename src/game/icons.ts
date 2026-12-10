@@ -678,6 +678,20 @@ export function textureTasks(scene: Phaser.Scene): (() => void)[] {
   g.clear();
   poly(g, [32, 0, 40, 24, 64, 32, 40, 40, 32, 64, 24, 40, 0, 32, 24, 24], 0xffffff);
   g.generateTexture('fx_star', 64, 64);
+  // Heldenkrone über der Figur (goldene Zacken, Edelsteine, dunkler Rand)
+  g.clear();
+  poly(g, [6, 44, 4, 14, 18, 28, 32, 6, 46, 28, 60, 14, 58, 44], 0x5a3a08);
+  poly(g, [10, 40, 9, 21, 19, 32, 32, 13, 45, 32, 55, 21, 54, 40], 0xf2c14e);
+  g.fillStyle(0xffe9a0, 1);
+  g.fillRect(10, 36, 44, 4);
+  g.fillStyle(0xe0383a, 1);
+  g.fillCircle(32, 30, 4);
+  g.fillStyle(0x3fa0e8, 1);
+  g.fillCircle(19, 34, 2.6);
+  g.fillCircle(45, 34, 2.6);
+  g.fillStyle(0xffffff, 0.8);
+  g.fillCircle(31, 28.6, 1.4);
+  g.generateTexture('fx_herocrown', 64, 48);
   // Krone (UI)
   g.clear();
   poly(g, [4, 40, 4, 12, 16, 24, 24, 4, 32, 24, 44, 12, 44, 40], 0xffffff);

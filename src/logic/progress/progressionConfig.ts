@@ -63,6 +63,8 @@ export interface ProgressionConfig {
     minLevel: number;
     cost: number;
     warmup: number;
+    /** Anteil des Fähigkeitsschadens an Türmen */
+    towerDamageFactor: number;
     maxButtons: number;
     botFromArena: number;
     botChance: number;

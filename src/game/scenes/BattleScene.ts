@@ -21,6 +21,7 @@ import { avatarTexture, emblemTexture } from '../avatarArt';
 import { embedTexture, glassTexture, type TimeState } from '../hudArt';
 import { ChatSession } from '../../logic/chat/chatSession';
 import { getChatConfig, type ChatItem } from '../../logic/chat/chatConfig';
+import { HeroHud } from '../heroHud';
 import { ChatUi } from '../chatUi';
 import { ChatBubbles } from '../chatBubbles';
 import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
@@ -104,6 +105,7 @@ export class BattleScene extends BaseScene {
   /** Emotes und Schnellchat (rein kosmetisch) */
   private chat!: ChatSession;
   private chatUi: ChatUi | null = null;
+  private heroHud: HeroHud | null = null;
   private chatBubbles: ChatBubbles | null = null;
   /** Ereignisse seit dem letzten Bild (nur für die Bot-Reaktionen gelesen) */
   private chatEvents: MatchEvent[] = [];
@@ -219,8 +221,10 @@ export class BattleScene extends BaseScene {
         playerDeck: save.deck,
         botDeck: this.actx.opponent.deck.length ? this.actx.opponent.deck : undefined,
         levels: this.setup.levels,
+        heroes: this.setup.heroes,
       });
       this.bot = new Bot(this.match, 1, setup.difficulty, undefined, { profile: setup.profile, tactics: setup.tactics });
+      this.bot.heroSkill = this.setup.botHeroSkill;
       // Abbruch-Marker: wird die App mitten in der Map beendet, zählt sie beim nächsten Start als Niederlage
       arena().markStart(abortMarkerFor(this.actx));
     } else {
@@ -228,7 +232,7 @@ export class BattleScene extends BaseScene {
         { mode: this.mode, difficulty: this.difficulty, playerLevels: prog.levels(), playerHeroes: [...prog.data.heroes], botDeck: allCards, allCardIds: allCards },
         levelRng,
       );
-      this.match = new Match({ mode: this.mode, playerDeck: save.deck, levels: this.setup.levels, waveLevels: this.setup.waveLevels });
+      this.match = new Match({ mode: this.mode, playerDeck: save.deck, levels: this.setup.levels, waveLevels: this.setup.waveLevels, heroes: this.setup.heroes });
       this.bot = this.match.modeDef.botActive ? new Bot(this.match, 1, this.difficulty) : null;
     }
     this.acc = 0;
@@ -606,7 +610,25 @@ export class BattleScene extends BaseScene {
       onOpen: () => this.deselect(),
     });
     this.chatUi.setShown(cs.showButton);
+    // Fähigkeitsknöpfe der Helden im rechten Rand (außerhalb von Feld, Türmen, Hand und Mana-Leiste)
+    const margin = this.ox;
+    this.heroHud = new HeroHud(this, {
+      x: W - margin / 2,
+      bottom: getChatConfig().button.y,
+      radius: Math.max(18, Math.min(26, Math.floor(margin / 2) - 6)),
+      depth: DEPTH_UI + 15,
+      onUse: (id) => this.useHeroAbility(id),
+    });
     this.chatBubbles = new ChatBubbles(this, this.chat, this.fx, DEPTH_UI + 10, !!this.actx);
+  }
+
+  /** Heldenfähigkeit des Spielers auslösen (kein Mana, keine Karte). */
+  private useHeroAbility(id: number): boolean {
+    if (this.halted || this.ended) return true;
+    const r = this.match.useAbility(0, id);
+    if (!r.ok) return false;
+    vibrate('medium');
+    return true;
   }
 
   /** Chat pro Bild: Bot-Reaktionen aus den Ereignissen, dann Blasen zeichnen. */
@@ -651,7 +673,7 @@ export class BattleScene extends BaseScene {
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
       if (this.dragging && this.selected !== null) {
         this.dragging = false;
-        if (this.chatUi?.blocks(wp.x, wp.y)) {
+        if (this.chatUi?.blocks(wp.x, wp.y) || this.heroHud?.blocks(wp.x, wp.y)) {
           this.ghost.setVisible(false);
           this.ghostRing.clear();
         } else if (wp.y < PANEL_TOP && wp.y > this.topBar) {
@@ -672,7 +694,7 @@ export class BattleScene extends BaseScene {
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       unlockAudio();
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
-      if (this.halted || this.ended || this.chatUi?.blocks(wp.x, wp.y)) return;
+      if (this.halted || this.ended || this.chatUi?.blocks(wp.x, wp.y) || this.heroHud?.blocks(wp.x, wp.y)) return;
       if (this.allowTap && !this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > this.topBar) {
         this.tryPlay(this.selected, wp.x, wp.y);
       }
@@ -949,6 +971,7 @@ export class BattleScene extends BaseScene {
     }
     this.render(delta / 1000);
     this.updateZoneFlash();
+    if (!this.ended) this.heroHud?.update(this.match, this.time.now / 1000);
     this.chatUi?.update();
     this.updateChat();
     if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
@@ -982,6 +1005,12 @@ export class BattleScene extends BaseScene {
           if (this.fx !== 'low') this.cameras.main.shake(220, this.fx === 'high' ? 0.006 : 0.003);
           for (let i = 0, n = this.fx === 'high' ? 6 : this.fx === 'medium' ? 3 : 1; i < n; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
           if (this.mode !== 'survival') this.toast(ev.team === 0 ? 'Dein Turm ist gefallen!' : 'Turm zerstört!');
+          break;
+        }
+        case 'ability': {
+          this.figures.handleEvent(ev);
+          playSound('spell');
+          if (ev.ability === 'erdbeben' && this.fx !== 'low') this.cameras.main.shake(180, this.fx === 'high' ? 0.005 : 0.0025);
           break;
         }
         case 'zoneUnlocked': {
@@ -1358,6 +1387,7 @@ export class BattleScene extends BaseScene {
   private finish(): void {
     this.ended = true;
     this.chatUi?.setShown(false);
+    this.heroHud?.setShown(false);
     this.deselect();
     const r = this.match.result!;
     // Bot sagt am Ende meist "Good Game" oder "Well Played" (rein kosmetisch)

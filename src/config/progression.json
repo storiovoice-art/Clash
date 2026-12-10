@@ -40,6 +40,7 @@
     "minLevel": 7,
     "cost": 2500,
     "warmup": 3,
+    "towerDamageFactor": 0.4,
     "maxButtons": 4,
     "botFromArena": 6,
     "botChance": 0.5,
