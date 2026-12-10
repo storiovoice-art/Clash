@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   define: {
-    __APP_VERSION__: JSON.stringify(`0.2.${process.env.GITHUB_RUN_NUMBER ?? '0'}`),
+    __APP_VERSION__: JSON.stringify(`0.3.${process.env.GITHUB_RUN_NUMBER ?? '0'}`),
   },
   build: {
     outDir: 'dist',
