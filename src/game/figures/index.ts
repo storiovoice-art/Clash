@@ -9,6 +9,17 @@ import { schleim } from './schleim';
 import { schleimgolem } from './schleimgolem';
 import { skelett } from './skelett';
 import { steinkatapult } from './steinkatapult';
+import { armbrustschuetze } from './armbrustschuetze';
+import { fledermaus } from './fledermaus';
+import { geist } from './geist';
+import { graeber } from './graeber';
+import { hexe } from './hexe';
+import { kanonenturm } from './kanonenturm';
+import { kobold } from './kobold';
+import { magier } from './magier';
+import { rammbock } from './rammbock';
+import { riese } from './riese';
+import { schwarzskelett } from './schwarzskelett';
 import type { FigureDef } from './types';
 
 export const FIGURES: Record<string, FigureDef> = {
@@ -21,6 +32,17 @@ export const FIGURES: Record<string, FigureDef> = {
   schleim,
   armbrustschuetzin,
   knochenturm,
+  armbrustschuetze,
+  fledermaus,
+  geist,
+  graeber,
+  hexe,
+  kanonenturm,
+  kobold,
+  magier,
+  rammbock,
+  riese,
+  schwarzskelett,
 };
 
 export function figureFor(unitId: string): FigureDef | undefined {

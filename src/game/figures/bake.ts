@@ -319,4 +319,164 @@ export function effectTextures(scene: Phaser.Scene): void {
     c.fill();
     c.stroke();
   });
+
+  // ---------- Neue Effekte: Wurfobjekte, Zauber, Zustände ----------
+  blob('fxp_poison', 48, 'rgba(220,255,170,1)', 'rgba(80,200,40,0)');
+  blob('fxp_glow', 48, 'rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+  solid('fxp_bomb', 18, 20, (c) => {
+    c.fillStyle = resolveColor('black', 0);
+    c.beginPath();
+    c.arc(9, 12, 6.5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.strokeStyle = resolveColor('rope', 0);
+    c.beginPath();
+    c.moveTo(11, 6);
+    c.lineTo(14, 2);
+    c.stroke();
+  });
+  solid('fxp_ice', 20, 24, (c) => {
+    c.fillStyle = 'rgba(190,235,255,0.95)';
+    c.beginPath();
+    c.moveTo(10, 2);
+    c.lineTo(17, 12);
+    c.lineTo(10, 22);
+    c.lineTo(3, 12);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.fillRect(8, 7, 3, 8);
+  });
+  // Eiskristalle als Auflage für eingefrorene Ziele
+  solid('fx_icecrust', 64, 64, (c) => {
+    const spikes: [number, number, number, number][] = [
+      [14, 52, 10, 26], [26, 56, 12, 34], [40, 56, 11, 30], [52, 52, 9, 22], [32, 30, 8, 18], [18, 30, 6, 14], [46, 28, 6, 14],
+    ];
+    for (const [x, y, w, h] of spikes) {
+      c.fillStyle = 'rgba(170,225,255,0.85)';
+      c.beginPath();
+      c.moveTo(x - w / 2, y);
+      c.lineTo(x, y - h);
+      c.lineTo(x + w / 2, y);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.8)';
+      c.fillRect(x - 1, y - h * 0.7, 2, h * 0.5);
+    }
+  });
+  // Erdhügel (Gräber unter der Erde)
+  solid('fx_mound', 40, 24, (c) => {
+    c.fillStyle = '#7a5a3a';
+    c.beginPath();
+    c.ellipse(20, 16, 17, 7, 0, Math.PI, Math.PI * 2);
+    c.lineTo(37, 17);
+    c.lineTo(3, 17);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#9a7a52';
+    c.beginPath();
+    c.arc(15, 13, 3, 0, Math.PI * 2);
+    c.arc(25, 12, 2.4, 0, Math.PI * 2);
+    c.fill();
+  });
+  // Blitz
+  canvasTex(scene, 'fx_bolt', 48, 128, (c) => {
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(30, 0);
+    c.lineTo(14, 56);
+    c.lineTo(28, 56);
+    c.lineTo(12, 128);
+    c.lineTo(40, 44);
+    c.lineTo(25, 44);
+    c.lineTo(38, 0);
+    c.closePath();
+    c.fillStyle = 'rgba(255,250,200,1)';
+    c.fill();
+    c.strokeStyle = 'rgba(255,210,60,1)';
+    c.lineWidth = 3;
+    c.stroke();
+  });
+  // Wurfobjekte
+  blob('proj_fireball', 48, 'rgba(255,250,200,1)', 'rgba(255,110,20,0)');
+  canvasTex(scene, 'proj_poison', 32, 32, (c) => {
+    const g = c.createRadialGradient(13, 13, 2, 16, 16, 14);
+    g.addColorStop(0, '#e6ffb8');
+    g.addColorStop(0.5, resolveColor('poison', 0));
+    g.addColorStop(1, '#2f7a1c');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(16, 16, 11, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = outline;
+    c.lineWidth = 2;
+    c.stroke();
+  });
+  const barrel = (key: string, band: string, fuse: boolean) =>
+    solid(key, 32, 36, (c) => {
+      c.fillStyle = resolveColor('wood', 0);
+      c.beginPath();
+      c.ellipse(16, 20, 12, 14, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.strokeStyle = band;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(5, 14);
+      c.lineTo(27, 14);
+      c.moveTo(5, 26);
+      c.lineTo(27, 26);
+      c.stroke();
+      if (fuse) {
+        c.strokeStyle = resolveColor('rope', 0);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(16, 6);
+        c.lineTo(20, 1);
+        c.stroke();
+        c.fillStyle = resolveColor('fire', 0);
+        c.beginPath();
+        c.arc(21, 2, 2.5, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+  barrel('proj_bombbarrel', resolveColor('metalDark', 0), true);
+  barrel('proj_keg', resolveColor('goblin', 0), false);
+  canvasTex(scene, 'proj_cannonball', 32, 32, (c) => {
+    c.fillStyle = '#2a2632';
+    c.beginPath();
+    c.arc(16, 16, 10, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#6a6676';
+    c.beginPath();
+    c.arc(13, 13, 3.5, 0, Math.PI * 2);
+    c.fill();
+  });
+  // Trank-Flaschen (je Zauber eigene Farbe)
+  const bottle = (key: string, liquid: string) =>
+    solid(key, 32, 40, (c) => {
+      c.fillStyle = 'rgba(220,235,245,0.9)';
+      c.beginPath();
+      c.rect(12, 3, 8, 10);
+      c.fill();
+      c.stroke();
+      c.fillStyle = liquid;
+      c.beginPath();
+      c.arc(16, 25, 12, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.65)';
+      c.beginPath();
+      c.arc(12, 21, 3.5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = resolveColor('woodDark', 0);
+      c.fillRect(11, 0, 10, 5);
+    });
+  bottle('potion_rage', '#e0382c');
+  bottle('potion_lightning', '#ffd43a');
+  bottle('potion_ice', '#6cc8ff');
+  bottle('potion_clone', '#3ad8c0');
 }

@@ -197,6 +197,263 @@ function bonetower(g: G, cx: number, cy: number, s: number): void {
   skull(g, cx, cy - 34 * s, 0.6 * s);
 }
 
+// ---------- Neue Karten ----------
+
+function head(g: G, cx: number, cy: number, r: number, skin: number): void {
+  g.fillStyle(skin, 1);
+  g.fillCircle(cx, cy, r);
+  g.fillStyle(0x1a1420, 1);
+  g.fillCircle(cx - r * 0.35, cy - r * 0.05, r * 0.12);
+  g.fillCircle(cx + r * 0.35, cy - r * 0.05, r * 0.12);
+}
+
+function wizard(g: G, cx: number, cy: number, s: number): void {
+  // Stab mit Feuerkugel
+  g.lineStyle(6 * s, 0x6a4a2a, 1);
+  g.lineBetween(cx + 34 * s, cy + 48 * s, cx + 34 * s, cy - 30 * s);
+  g.fillStyle(0xff8a20, 1);
+  g.fillCircle(cx + 34 * s, cy - 38 * s, 13 * s);
+  g.fillStyle(0xfff0a0, 1);
+  g.fillCircle(cx + 31 * s, cy - 41 * s, 6 * s);
+  // Robe
+  poly(g, [cx - 34 * s, cy + 48 * s, cx - 16 * s, cy - 4 * s, cx + 16 * s, cy - 4 * s, cx + 28 * s, cy + 48 * s], 0x4a5ac8);
+  head(g, cx - 2 * s, cy - 12 * s, 16 * s, 0xe7b48c);
+  // Bart
+  poly(g, [cx - 14 * s, cy - 6 * s, cx + 10 * s, cy - 6 * s, cx - 2 * s, cy + 24 * s], 0xe8e4dc);
+  // Hut
+  poly(g, [cx - 30 * s, cy - 22 * s, cx + 26 * s, cy - 22 * s, cx + 4 * s, cy - 62 * s], 0x3a48a8);
+  g.fillStyle(0xe8b64a, 1);
+  g.fillCircle(cx - 2 * s, cy - 36 * s, 4 * s);
+}
+
+function witch(g: G, cx: number, cy: number, s: number): void {
+  // Giftkugel
+  g.fillStyle(0x7be04a, 1);
+  g.fillCircle(cx + 34 * s, cy + 4 * s, 14 * s);
+  g.fillStyle(0xd8ffb0, 1);
+  g.fillCircle(cx + 30 * s, cy, 5 * s);
+  // Kleid
+  poly(g, [cx - 32 * s, cy + 48 * s, cx - 14 * s, cy - 2 * s, cx + 14 * s, cy - 2 * s, cx + 26 * s, cy + 48 * s], 0x4a3d66);
+  head(g, cx - 2 * s, cy - 12 * s, 15 * s, 0xa8c98a);
+  // Haar und Hut
+  poly(g, [cx - 18 * s, cy - 18 * s, cx - 24 * s, cy + 10 * s, cx - 12 * s, cy - 4 * s], 0x2a2030);
+  g.fillStyle(0x221a2a, 1);
+  g.fillEllipse(cx - 2 * s, cy - 24 * s, 64 * s, 12 * s);
+  poly(g, [cx - 20 * s, cy - 26 * s, cx + 16 * s, cy - 26 * s, cx + 14 * s, cy - 50 * s, cx + 26 * s, cy - 62 * s, cx - 2 * s, cy - 52 * s], 0x221a2a);
+  g.fillStyle(0x7be04a, 1);
+  g.fillRect(cx - 18 * s, cy - 32 * s, 32 * s, 5 * s);
+}
+
+function giant(g: G, cx: number, cy: number, s: number): void {
+  // Körper
+  g.fillStyle(0xe7b48c, 1);
+  g.fillEllipse(cx, cy + 22 * s, 92 * s, 64 * s);
+  g.fillStyle(0xc48a64, 1);
+  g.fillCircle(cx - 42 * s, cy + 26 * s, 16 * s);
+  g.fillCircle(cx + 42 * s, cy + 26 * s, 16 * s);
+  g.lineStyle(10 * s, 0x8a5a34, 1);
+  g.lineBetween(cx - 30 * s, cy - 2 * s, cx + 30 * s, cy + 46 * s);
+  head(g, cx, cy - 22 * s, 24 * s, 0xe7b48c);
+  g.fillStyle(0x6b3b22, 1);
+  g.fillRect(cx - 16 * s, cy - 32 * s, 32 * s, 5 * s);
+  g.lineStyle(3 * s, 0x1a1420, 1);
+  g.lineBetween(cx - 8 * s, cy - 10 * s, cx + 8 * s, cy - 10 * s);
+}
+
+function bomber(g: G, cx: number, cy: number, s: number): void {
+  // Bombenfass
+  g.fillStyle(0x6b4224, 1);
+  g.fillEllipse(cx + 26 * s, cy + 22 * s, 40 * s, 46 * s);
+  g.lineStyle(4 * s, 0x3a3a44, 1);
+  g.lineBetween(cx + 8 * s, cy + 12 * s, cx + 44 * s, cy + 12 * s);
+  g.lineBetween(cx + 8 * s, cy + 32 * s, cx + 44 * s, cy + 32 * s);
+  g.lineStyle(3 * s, 0xc9a46a, 1);
+  g.lineBetween(cx + 26 * s, cy, cx + 34 * s, cy - 12 * s);
+  g.fillStyle(0xffb03a, 1);
+  g.fillCircle(cx + 35 * s, cy - 14 * s, 5 * s);
+  // dunkler Schädel mit Kopftuch
+  g.fillStyle(0x4a4556, 1);
+  g.fillCircle(cx - 14 * s, cy - 6 * s, 30 * s);
+  g.fillRoundedRect(cx - 30 * s, cy + 14 * s, 32 * s, 18 * s, 5 * s);
+  g.fillStyle(0x120d18, 1);
+  g.fillEllipse(cx - 25 * s, cy - 2 * s, 15 * s, 17 * s);
+  g.fillEllipse(cx - 3 * s, cy - 2 * s, 15 * s, 17 * s);
+  g.fillStyle(0xffd36a, 1);
+  g.fillCircle(cx - 25 * s, cy - 1 * s, 3 * s);
+  g.fillCircle(cx - 3 * s, cy - 1 * s, 3 * s);
+  poly(g, [cx - 44 * s, cy - 14 * s, cx - 36 * s, cy - 36 * s, cx - 10 * s, cy - 42 * s, cx + 14 * s, cy - 24 * s, cx + 16 * s, cy - 14 * s], 0xc83a32);
+}
+
+function ghost(g: G, cx: number, cy: number, s: number): void {
+  g.fillStyle(0xdfe9f2, 0.92);
+  g.fillCircle(cx, cy - 12 * s, 36 * s);
+  poly(g, [cx - 36 * s, cy - 12 * s, cx + 36 * s, cy - 12 * s, cx + 38 * s, cy + 46 * s, cx + 22 * s, cy + 34 * s, cx + 8 * s, cy + 50 * s, cx - 8 * s, cy + 34 * s, cx - 22 * s, cy + 50 * s, cx - 38 * s, cy + 38 * s], 0xdfe9f2, 0.92);
+  g.fillStyle(0x120d18, 1);
+  g.fillEllipse(cx - 12 * s, cy - 16 * s, 12 * s, 18 * s);
+  g.fillEllipse(cx + 12 * s, cy - 16 * s, 12 * s, 18 * s);
+  g.fillEllipse(cx, cy + 6 * s, 12 * s, 10 * s);
+  g.lineStyle(3 * s, 0xa9bccd, 1);
+  g.strokeCircle(cx, cy - 12 * s, 36 * s);
+}
+
+function digger(g: G, cx: number, cy: number, s: number): void {
+  // Spitzhacke
+  g.lineStyle(7 * s, 0x8a5e32, 1);
+  g.lineBetween(cx - 40 * s, cy + 44 * s, cx + 30 * s, cy - 30 * s);
+  g.lineStyle(8 * s, 0xa3adbd, 1);
+  g.beginPath();
+  g.arc(cx + 30 * s, cy - 30 * s, 26 * s, Phaser.Math.DegToRad(150), Phaser.Math.DegToRad(300), false);
+  g.strokePath();
+  // Kopf mit Grubenhelm
+  head(g, cx - 4 * s, cy + 8 * s, 24 * s, 0xe7b48c);
+  poly(g, [cx - 22 * s, cy + 18 * s, cx + 14 * s, cy + 18 * s, cx + 6 * s, cy + 36 * s, cx - 14 * s, cy + 36 * s], 0x6b3b22);
+  g.fillStyle(0x6c7587, 1);
+  g.fillEllipse(cx - 4 * s, cy - 8 * s, 56 * s, 30 * s);
+  g.fillRect(cx - 34 * s, cy - 6 * s, 60 * s, 6 * s);
+  g.fillStyle(0xffd36a, 1);
+  g.fillCircle(cx - 4 * s, cy - 14 * s, 6 * s);
+}
+
+function goblin(g: G, cx: number, cy: number, s: number): void {
+  poly(g, [cx - 18 * s, cy - 8 * s, cx - 56 * s, cy - 28 * s, cx - 22 * s, cy + 10 * s], 0x7fbf4a);
+  poly(g, [cx + 18 * s, cy - 8 * s, cx + 56 * s, cy - 28 * s, cx + 22 * s, cy + 10 * s], 0x7fbf4a);
+  g.fillStyle(0x7fbf4a, 1);
+  g.fillCircle(cx, cy + 4 * s, 30 * s);
+  g.fillStyle(0xffd36a, 1);
+  g.fillCircle(cx - 11 * s, cy, 6 * s);
+  g.fillCircle(cx + 11 * s, cy, 6 * s);
+  g.fillStyle(0x120d18, 1);
+  g.fillCircle(cx - 11 * s, cy, 2.5 * s);
+  g.fillCircle(cx + 11 * s, cy, 2.5 * s);
+  g.fillStyle(0x4f8a2c, 1);
+  g.fillEllipse(cx, cy + 12 * s, 12 * s, 9 * s);
+  g.lineStyle(3 * s, 0x120d18, 1);
+  g.lineBetween(cx - 12 * s, cy + 22 * s, cx + 12 * s, cy + 22 * s);
+  poly(g, [cx - 24 * s, cy - 14 * s, cx - 10 * s, cy - 34 * s, cx + 14 * s, cy - 34 * s, cx + 26 * s, cy - 14 * s], 0x8a5a34);
+}
+
+function barrel(g: G, cx: number, cy: number, s: number): void {
+  // kleiner Kobold schaut heraus
+  poly(g, [cx - 4 * s, cy - 36 * s, cx - 34 * s, cy - 50 * s, cx - 10 * s, cy - 26 * s], 0x7fbf4a);
+  poly(g, [cx + 8 * s, cy - 36 * s, cx + 38 * s, cy - 50 * s, cx + 14 * s, cy - 26 * s], 0x7fbf4a);
+  g.fillStyle(0x7fbf4a, 1);
+  g.fillCircle(cx + 2 * s, cy - 28 * s, 16 * s);
+  g.fillStyle(0xffd36a, 1);
+  g.fillCircle(cx - 4 * s, cy - 30 * s, 3.5 * s);
+  g.fillCircle(cx + 8 * s, cy - 30 * s, 3.5 * s);
+  // Fass
+  g.fillStyle(0x9a6436, 1);
+  g.fillEllipse(cx, cy + 14 * s, 74 * s, 84 * s);
+  g.fillStyle(0x6b4224, 1);
+  g.fillEllipse(cx, cy - 18 * s, 60 * s, 18 * s);
+  g.lineStyle(6 * s, 0x6c7587, 1);
+  g.lineBetween(cx - 34 * s, cy, cx + 34 * s, cy);
+  g.lineBetween(cx - 34 * s, cy + 30 * s, cx + 34 * s, cy + 30 * s);
+}
+
+function bat(g: G, cx: number, cy: number, s: number): void {
+  poly(g, [cx, cy, cx - 22 * s, cy - 18 * s, cx - 40 * s, cy - 12 * s, cx - 34 * s, cy - 2 * s, cx - 40 * s, cy + 8 * s, cx - 26 * s, cy + 6 * s, cx - 16 * s, cy + 14 * s], 0x6d5288);
+  poly(g, [cx, cy, cx + 22 * s, cy - 18 * s, cx + 40 * s, cy - 12 * s, cx + 34 * s, cy - 2 * s, cx + 40 * s, cy + 8 * s, cx + 26 * s, cy + 6 * s, cx + 16 * s, cy + 14 * s], 0x6d5288);
+  g.fillStyle(0x4b3a5e, 1);
+  g.fillCircle(cx, cy, 13 * s);
+  poly(g, [cx - 9 * s, cy - 6 * s, cx - 12 * s, cy - 20 * s, cx - 2 * s, cy - 10 * s], 0x4b3a5e);
+  poly(g, [cx + 9 * s, cy - 6 * s, cx + 12 * s, cy - 20 * s, cx + 2 * s, cy - 10 * s], 0x4b3a5e);
+  g.fillStyle(0xff5a3c, 1);
+  g.fillCircle(cx - 4 * s, cy - 2 * s, 2.5 * s);
+  g.fillCircle(cx + 4 * s, cy - 2 * s, 2.5 * s);
+}
+
+function bats(g: G, cx: number, cy: number, s: number): void {
+  bat(g, cx - 22 * s, cy - 24 * s, 0.75 * s);
+  bat(g, cx + 24 * s, cy - 10 * s, 0.75 * s);
+  bat(g, cx - 4 * s, cy + 22 * s, 0.95 * s);
+}
+
+function crossbowman(g: G, cx: number, cy: number, s: number): void {
+  crossbow(g, cx + 14 * s, cy + 10 * s, 0.6 * s);
+  head(g, cx - 18 * s, cy - 4 * s, 22 * s, 0xe7b48c);
+  poly(g, [cx - 32 * s, cy + 8 * s, cx - 4 * s, cy + 8 * s, cx - 10 * s, cy + 18 * s, cx - 26 * s, cy + 18 * s], 0x6b3b22);
+  // Eisenhut
+  poly(g, [cx - 52 * s, cy - 12 * s, cx - 36 * s, cy - 20 * s, cx - 32 * s, cy - 38 * s, cx - 4 * s, cy - 38 * s, cx, cy - 20 * s, cx + 16 * s, cy - 12 * s], 0xa3adbd);
+}
+
+function ram(g: G, cx: number, cy: number, s: number): void {
+  // Räder
+  g.fillStyle(0x6b4224, 1);
+  g.fillCircle(cx - 26 * s, cy + 34 * s, 14 * s);
+  g.fillCircle(cx + 22 * s, cy + 34 * s, 14 * s);
+  // Balken mit Widderkopf
+  g.fillStyle(0x9a6436, 1);
+  g.fillRoundedRect(cx - 50 * s, cy + 2 * s, 84 * s, 20 * s, 9 * s);
+  poly(g, [cx + 30 * s, cy - 2 * s, cx + 46 * s, cy, cx + 54 * s, cy + 12 * s, cx + 46 * s, cy + 24 * s, cx + 30 * s, cy + 26 * s], 0xa3adbd);
+  g.lineStyle(5 * s, 0x6c7587, 1);
+  g.beginPath();
+  g.arc(cx + 38 * s, cy + 2 * s, 10 * s, Phaser.Math.DegToRad(180), Phaser.Math.DegToRad(360), false);
+  g.strokePath();
+  // Dach
+  poly(g, [cx - 48 * s, cy - 2 * s, cx - 8 * s, cy - 40 * s, cx + 32 * s, cy - 2 * s], 0xc83a32);
+}
+
+function cannon(g: G, cx: number, cy: number, s: number): void {
+  g.fillStyle(0x6b4224, 1);
+  g.fillRoundedRect(cx - 44 * s, cy + 18 * s, 88 * s, 26 * s, 8 * s);
+  g.fillStyle(0x8f8a99, 1);
+  g.fillEllipse(cx, cy + 18 * s, 84 * s, 22 * s);
+  g.fillStyle(0x9a6436, 1);
+  g.fillRoundedRect(cx - 24 * s, cy - 6 * s, 36 * s, 24 * s, 5 * s);
+  // Rohr
+  g.fillStyle(0x3a3a44, 1);
+  g.fillRoundedRect(cx - 20 * s, cy - 26 * s, 64 * s, 24 * s, 11 * s);
+  g.fillStyle(0x6c7587, 1);
+  g.fillRoundedRect(cx + 36 * s, cy - 29 * s, 12 * s, 30 * s, 4 * s);
+  g.fillStyle(0x120d18, 1);
+  g.fillCircle(cx + 42 * s, cy - 14 * s, 6 * s);
+}
+
+function potion(g: G, cx: number, cy: number, s: number, liquid: number, light: number): void {
+  // Hals
+  g.fillStyle(0xdcebf5, 0.95);
+  g.fillRoundedRect(cx - 10 * s, cy - 48 * s, 20 * s, 26 * s, 4 * s);
+  g.fillStyle(0x6b4224, 1);
+  g.fillRoundedRect(cx - 12 * s, cy - 56 * s, 24 * s, 12 * s, 3 * s);
+  // Bauch
+  g.fillStyle(0xdcebf5, 0.95);
+  g.fillCircle(cx, cy + 10 * s, 40 * s);
+  g.fillStyle(liquid, 1);
+  g.fillCircle(cx, cy + 12 * s, 34 * s);
+  g.fillStyle(light, 1);
+  g.fillCircle(cx - 12 * s, cy + 2 * s, 9 * s);
+  g.fillStyle(0xffffff, 0.7);
+  g.fillEllipse(cx - 18 * s, cy - 8 * s, 8 * s, 16 * s);
+}
+
+function ragepotion(g: G, cx: number, cy: number, s: number): void {
+  potion(g, cx, cy, s, 0xd8302a, 0xff8a6a);
+  poly(g, [cx - 4 * s, cy + 30 * s, cx - 14 * s, cy + 8 * s, cx - 4 * s, cy + 14 * s, cx, cy - 4 * s, cx + 6 * s, cy + 14 * s, cx + 14 * s, cy + 8 * s, cx + 6 * s, cy + 30 * s], 0xffd04a);
+}
+
+function lightningpotion(g: G, cx: number, cy: number, s: number): void {
+  potion(g, cx, cy, s, 0x3a4ab8, 0x7a8af0);
+  poly(g, [cx + 6 * s, cy - 14 * s, cx - 14 * s, cy + 16 * s, cx - 2 * s, cy + 16 * s, cx - 8 * s, cy + 38 * s, cx + 14 * s, cy + 6 * s, cx + 2 * s, cy + 6 * s, cx + 10 * s, cy - 14 * s], 0xffe050);
+}
+
+function icepotion(g: G, cx: number, cy: number, s: number): void {
+  potion(g, cx, cy, s, 0x4aa8e8, 0xbfe8ff);
+  g.lineStyle(4 * s, 0xffffff, 1);
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI) / 3;
+    g.lineBetween(cx - Math.cos(a) * 18 * s, cy + 12 * s - Math.sin(a) * 18 * s, cx + Math.cos(a) * 18 * s, cy + 12 * s + Math.sin(a) * 18 * s);
+  }
+}
+
+function clonepotion(g: G, cx: number, cy: number, s: number): void {
+  potion(g, cx, cy, s, 0x22a894, 0x7af0dc);
+  g.fillStyle(0xffffff, 0.55);
+  g.fillCircle(cx - 8 * s, cy + 14 * s, 9 * s);
+  g.fillStyle(0xffffff, 0.95);
+  g.fillCircle(cx + 8 * s, cy + 14 * s, 9 * s);
+}
+
 function fallback(g: G, cx: number, cy: number, s: number, color: number): void {
   poly(g, [cx, cy - 50 * s, cx + 42 * s, cy - 30 * s, cx + 36 * s, cy + 20 * s, cx, cy + 50 * s, cx - 36 * s, cy + 20 * s, cx - 42 * s, cy - 30 * s], color);
   g.lineStyle(5 * s, 0xffffff, 0.6);
@@ -228,6 +485,38 @@ export function drawIcon(g: G, icon: string, cx: number, cy: number, s: number, 
       return crossbow(g, cx, cy + 2 * s, s);
     case 'bonetower':
       return bonetower(g, cx, cy, s);
+    case 'wizard':
+      return wizard(g, cx, cy + 4 * s, s);
+    case 'witch':
+      return witch(g, cx, cy + 4 * s, s);
+    case 'giant':
+      return giant(g, cx, cy + 4 * s, s);
+    case 'bomber':
+      return bomber(g, cx, cy + 4 * s, s);
+    case 'ghost':
+      return ghost(g, cx, cy, s);
+    case 'digger':
+      return digger(g, cx, cy, s);
+    case 'goblin':
+      return goblin(g, cx, cy + 6 * s, s);
+    case 'barrel':
+      return barrel(g, cx, cy + 8 * s, s);
+    case 'bats':
+      return bats(g, cx, cy, 1.15 * s);
+    case 'crossbowman':
+      return crossbowman(g, cx, cy + 6 * s, s);
+    case 'ram':
+      return ram(g, cx, cy, s);
+    case 'cannon':
+      return cannon(g, cx, cy, s);
+    case 'ragepotion':
+      return ragepotion(g, cx, cy + 4 * s, s);
+    case 'lightningpotion':
+      return lightningpotion(g, cx, cy + 4 * s, s);
+    case 'icepotion':
+      return icepotion(g, cx, cy + 4 * s, s);
+    case 'clonepotion':
+      return clonepotion(g, cx, cy + 4 * s, s);
     default:
       return fallback(g, cx, cy, s, fallbackColor);
   }

@@ -13,6 +13,14 @@ import { loadSave, persist, type EffectsQuality } from '../storage';
 import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
 import type { ResultData } from './ResultScene';
 
+/** Trank-Flaschen der Zauber (nach Kartensymbol): Bild und Farbe des Effekts. */
+const POTIONS: Record<string, { tex: string; color: number }> = {
+  ragepotion: { tex: 'potion_rage', color: 0xff3a2a },
+  lightningpotion: { tex: 'potion_lightning', color: 0xffe050 },
+  icepotion: { tex: 'potion_ice', color: 0x7ad0ff },
+  clonepotion: { tex: 'potion_clone', color: 0x3ad8c0 },
+};
+
 interface BattleData {
   mode: ModeId;
   difficulty: Difficulty;
@@ -24,6 +32,8 @@ interface TowerView {
   lastHp: number;
   destroyed: boolean;
   size: number;
+  /** Eiskristalle, solange der Turm eingefroren ist */
+  ice: Phaser.GameObjects.Image | null;
 }
 
 class ImagePool {
@@ -32,6 +42,7 @@ class ImagePool {
   get(tex: string): Phaser.GameObjects.Image {
     const img = this.free.pop() ?? this.scene.add.image(0, 0, tex);
     img.setTexture(tex).setVisible(true).setActive(true).setAlpha(1).setScale(1).setAngle(0).clearTint();
+    img.setOrigin(0.5, 0.5).setBlendMode(Phaser.BlendModes.NORMAL);
     return img;
   }
   release(img: Phaser.GameObjects.Image): void {
@@ -260,7 +271,7 @@ export class BattleScene extends BaseScene {
       // Gegner-Türme (oben): Balken unter dem Turm, damit nichts von der Leiste verdeckt wird
       const textY = e.team === 0 ? this.sy(e.y) - size / 2 - 22 : this.sy(e.y) + size / 2 + 20;
       const hpText = txt(this, this.sx(e.x), textY, String(e.hp), 15, '#ffffff', { stroke: true }).setDepth(5001);
-      this.towerViews.set(e.id, { img, hpText, lastHp: e.hp, destroyed: false, size });
+      this.towerViews.set(e.id, { img, hpText, lastHp: e.hp, destroyed: false, size, ice: null });
     }
   }
 
@@ -585,8 +596,15 @@ export class BattleScene extends BaseScene {
         case 'spellCast': {
           const ring = this.fxPool.get('fx_ring');
           const d = ev.radius * 2 * this.T;
-          ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(0xffa030).setAlpha(0.8).setDepth(60);
+          const potion = POTIONS[this.match.card(ev.cardId).icon];
+          ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(potion?.color ?? 0xffa030).setAlpha(0.8).setDepth(60);
           this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
+          if (potion) {
+            // Trank-Flasche fliegt im Bogen vom eigenen Thronturm
+            const from = this.throneOf(ev.team);
+            this.throwArc(potion.tex, from.x, from.y, ev.x, ev.y, ev.delay, this.T * 0.9, 2.2);
+            break;
+          }
           const pot = this.fxPool.get('icon_firepot');
           const startY = ev.team === 0 ? this.sy(this.match.arena.height - 2) : this.sy(2);
           pot.setPosition(this.sx(9), startY).setDisplaySize(this.T * 1.6, this.T * 1.6).setDepth(4500);
@@ -602,11 +620,43 @@ export class BattleScene extends BaseScene {
         }
         case 'spellHit': {
           playSound('spell');
-          if (this.fx !== 'low') this.cameras.main.shake(120, this.fx === 'high' ? 0.004 : 0.002);
+          const potion = POTIONS[this.match.card(ev.cardId).icon];
+          const lightning = ev.cardId !== 'flammentopf' && ev.effect === 'damage';
+          if (this.fx !== 'low' && (ev.effect === 'damage' || ev.effect === 'freeze')) this.cameras.main.shake(120, this.fx === 'high' ? 0.004 : 0.002);
           const f = this.fxPool.get('fx_circle');
           const d = ev.radius * 2 * this.T;
-          f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(0xff8020).setAlpha(0.85).setDepth(4400);
+          f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(potion?.color ?? 0xff8020).setAlpha(0.85).setDepth(4400);
           this.tweens.add({ targets: f, displayWidth: d, displayHeight: d, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(f) });
+          if (lightning) this.lightning(ev.x, ev.y, ev.radius);
+          if (ev.effect === 'freeze') this.figures.effect('ice', ev.x, ev.y, ev.radius);
+          if (ev.effect === 'clone') this.figures.effect('clone', ev.x, ev.y, ev.radius);
+          break;
+        }
+        case 'drop': {
+          // Koboldfass fliegt im Bogen, Zielmarkierung bis zum Aufprall
+          const ring = this.fxPool.get('fx_ring');
+          const d = this.T * 2.2;
+          ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(ev.team === 0 ? 0x5aa8ff : 0xff5a4a).setAlpha(0.8).setDepth(60);
+          this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
+          this.throwArc('proj_keg', ev.fromX, ev.fromY, ev.x, ev.y, ev.delay, this.T * 1.1, 3);
+          break;
+        }
+        case 'dropLand':
+          playSound('hit');
+          this.puff(ev.x, ev.y, 0x9a7a52, false, 1.2, false);
+          this.figures.effect('keg', ev.x, ev.y);
+          break;
+        case 'emerge':
+          this.figures.effect('emerge', ev.x, ev.y);
+          break;
+        case 'reveal': {
+          const e = this.match.entities.find((u) => u.id === ev.id);
+          if (e) this.figures.effect('reveal', e.x, e.y);
+          break;
+        }
+        case 'clone': {
+          const e = this.match.entities.find((u) => u.id === ev.id);
+          if (e) this.figures.effect('clone', e.x, e.y);
           break;
         }
         case 'cardPlayed': {
@@ -676,12 +726,65 @@ export class BattleScene extends BaseScene {
     this.tweens.add({ targets: s, alpha: 0, scale: s.scale * 0.3, duration: 160, onComplete: () => this.fxPool.release(s) });
   }
 
-  private puff(x: number, y: number, tint: number, flying: boolean, scale = 1): void {
+  /** Thronturm eines Teams (Abwurfpunkt für Tränke und Fässer). */
+  private throneOf(team: 0 | 1): { x: number; y: number } {
+    const t = this.match.entities.find((e) => e.kind === 'tower' && e.team === team && e.towerRole === 'throne');
+    return t ? { x: t.x, y: t.y } : { x: this.match.arena.width / 2, y: team === 0 ? this.match.arena.height - 2 : 2 };
+  }
+
+  /** Wurf im Bogen (Feldkoordinaten), Bild aus dem Pool. */
+  private throwArc(tex: string, fx: number, fy: number, tx: number, ty: number, dur: number, size: number, height: number): void {
+    const img = this.fxPool.get(tex);
+    img.setDisplaySize(size, size * (img.frame.height / img.frame.width)).setDepth(4500);
+    const shadow = this.fxPool.get('fx_circle');
+    shadow.setTint(0x000000).setAlpha(0.25).setDisplaySize(size * 0.7, size * 0.3).setDepth(95);
+    const x0 = this.sx(fx);
+    const y0 = this.sy(fy);
+    const x1 = this.sx(tx);
+    const y1 = this.sy(ty);
+    const h = height * this.T;
+    const place = (k: number) => {
+      const gx = x0 + (x1 - x0) * k;
+      const gy = y0 + (y1 - y0) * k;
+      img.setPosition(gx, gy - Math.sin(Math.PI * k) * h).setRotation(k * Math.PI * 2);
+      shadow.setPosition(gx, gy + size * 0.3);
+    };
+    place(0);
+    const st = { k: 0 };
+    this.tweens.add({
+      targets: st,
+      k: 1,
+      duration: dur * 1000,
+      onUpdate: () => place(st.k),
+      onComplete: () => {
+        this.fxPool.release(img);
+        this.fxPool.release(shadow);
+      },
+    });
+  }
+
+  /** Blitztrank: einige Blitze schlagen im Wirkungsbereich ein. */
+  private lightning(x: number, y: number, radius: number): void {
+    const n = this.fx === 'high' ? 4 : this.fx === 'medium' ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random();
+      const r = i === 0 ? 0 : radius * (0.35 + Math.random() * 0.4);
+      const bx = this.sx(x + Math.cos(a) * r);
+      const by = this.sy(y + Math.sin(a) * r);
+      const b = this.fxPool.get('fx_bolt');
+      const h = this.T * 4;
+      b.setOrigin(0.5, 1).setDisplaySize(h * 0.38, h).setPosition(bx, by).setDepth(4450).setBlendMode(Phaser.BlendModes.ADD).setAlpha(1);
+      this.tweens.add({ targets: b, alpha: 0, delay: i * 40, duration: 260, onComplete: () => this.fxPool.release(b) });
+    }
+    this.figures.effect('lightning', x, y, radius);
+  }
+
+  private puff(x: number, y: number, tint: number, flying: boolean, scale = 1, skull = true): void {
     const p = this.fxPool.get('fx_circle');
     const d = this.T * 0.8 * scale;
     p.setPosition(this.sx(x), this.sy(y) - (flying ? this.T * 0.5 : 0)).setDisplaySize(d, d).setTint(tint).setAlpha(0.8).setDepth(4200);
     this.tweens.add({ targets: p, displayWidth: d * 2.2, displayHeight: d * 2.2, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(p) });
-    if (this.fx === 'low') return;
+    if (this.fx === 'low' || !skull) return;
     const sk = this.fxPool.get('icon_skull');
     sk.setPosition(this.sx(x), this.sy(y)).setDisplaySize(this.T * 0.7 * scale, this.T * 0.7 * scale).setAlpha(0.9).setDepth(4210);
     this.tweens.add({ targets: sk, y: sk.y - this.T, alpha: 0, duration: 600, onComplete: () => this.fxPool.release(sk) });
@@ -708,7 +811,7 @@ export class BattleScene extends BaseScene {
       let img = this.projViews.get(p.id);
       if (!img) {
         let tex = 'proj_tower';
-        if (p.visual === 'armbrustschuetzin' || p.visual === 'knochenturm') tex = 'proj_bolt';
+        if (p.visual === 'armbrustschuetzin' || p.visual === 'armbrustschuetze' || p.visual === 'knochenturm') tex = 'proj_bolt';
         img = this.projPool.get(tex);
         const s = this.T * 0.5;
         img.setDisplaySize(s, s).setDepth(4000);
@@ -741,6 +844,13 @@ export class BattleScene extends BaseScene {
   private renderTower(e: Entity): void {
     const tv = this.towerViews.get(e.id);
     if (!tv) return;
+    if (e.frozen > 0 && e.alive) {
+      if (!tv.ice) tv.ice = this.fxPool.get('fx_icecrust');
+      tv.ice.setPosition(tv.img.x, tv.img.y + tv.size * 0.1).setDisplaySize(tv.size * 0.9, tv.size * 0.9).setDepth(tv.img.depth + 1).setAlpha(0.85);
+    } else if (tv.ice) {
+      this.fxPool.release(tv.ice);
+      tv.ice = null;
+    }
     if (!e.alive) {
       if (!tv.destroyed) {
         tv.destroyed = true;
@@ -750,6 +860,7 @@ export class BattleScene extends BaseScene {
       return;
     }
     if (this.fx !== 'low' && this.match.time - e.lastHitAt < 0.07) tv.img.setTintFill(0xffffff);
+    else if (e.frozen > 0) tv.img.setTint(0x86c4ff);
     else if (!e.active) tv.img.setTint(0xb0b0b0);
     else tv.img.clearTint();
     const x = this.sx(e.x);

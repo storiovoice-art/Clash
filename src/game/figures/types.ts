@@ -77,7 +77,7 @@ export interface AnimDef {
   tracks: Record<string, Keyframe[]>;
 }
 
-export type DeathFx = 'bones' | 'slime' | 'debris' | 'dust' | 'crash';
+export type DeathFx = 'bones' | 'slime' | 'debris' | 'dust' | 'crash' | 'bombs' | 'pop';
 
 export interface FigureDef {
   /** Einheiten-id aus cards.json */

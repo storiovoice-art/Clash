@@ -57,7 +57,33 @@ interface FigView {
   walkPhase: number;
   off: number;
   lean: number;
+  /** Eiskristalle bei eingefrorenen Zielen */
+  ice: Phaser.GameObjects.Image | null;
+  /** Erdhügel, solange der Gräber unter der Erde ist */
+  mound: Phaser.GameObjects.Image | null;
 }
+
+/** Zusätzliche Effekte für Zauber und Zustände (Weltkoordinaten in Feldern). */
+export type FxKind = 'emerge' | 'keg' | 'ice' | 'lightning' | 'clone' | 'reveal';
+
+type ShotKind = 'fire' | 'stone' | 'poison' | 'bomb' | 'cannon';
+const ARC_SHOTS: ReadonlySet<ShotKind> = new Set(['stone', 'bomb', 'cannon']);
+const SHOT_OF: Record<string, ShotKind> = {
+  babydrache: 'fire',
+  drache: 'fire',
+  magier: 'fire',
+  steinkatapult: 'stone',
+  hexe: 'poison',
+  schwarzskelett: 'bomb',
+  kanonenturm: 'cannon',
+};
+const SHOT_TEX: Record<ShotKind, string> = {
+  fire: 'proj_fire',
+  stone: 'proj_stone',
+  poison: 'proj_poison',
+  bomb: 'proj_bombbarrel',
+  cannon: 'proj_cannonball',
+};
 
 interface Corpse {
   v: FigView;
@@ -90,7 +116,7 @@ interface Particle {
 }
 
 interface ShotView {
-  kind: 'fire' | 'stone';
+  kind: ShotKind;
   img: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image | null;
   d0: number;
@@ -103,7 +129,7 @@ interface ShotView {
 }
 
 /** Wann der Partikel-Effekt des Todes einsetzt (Anteil der Tod-Animation). */
-const DEATH_FX_AT: Record<DeathFx, number> = { bones: 0.3, slime: 0.6, debris: 0.35, dust: 0.65, crash: 1 };
+const DEATH_FX_AT: Record<DeathFx, number> = { bones: 0.3, slime: 0.6, debris: 0.35, dust: 0.65, crash: 1, bombs: 0.35, pop: 0.3 };
 const MAX_PARTICLES: Record<EffectsQuality, number> = { low: 0, medium: 80, high: 170 };
 /** Ab hier gilt die Bildrate auf "Niedrig" als zu schwach (dann einfache Pose). */
 const LOW_FPS = 40;
@@ -119,6 +145,8 @@ export class FigureLayer {
   private corpses: Corpse[] = [];
   private particles: Particle[] = [];
   private shots = new Map<number, ShotView>();
+  /** Wut-Zonen: je Zone eine Fläche und ein Ring (wiederverwendet) */
+  private zoneImgs: Phaser.GameObjects.Image[] = [];
   private bodyPool: Pool;
   private fxPool: Pool;
   private byId = new Map<number, Entity>();
@@ -158,7 +186,7 @@ export class FigureLayer {
 
   /** Geschosse, die hier gezeichnet werden (Feueratem, Katapultstein). */
   ownsProjectile(p: Projectile): boolean {
-    return p.visual === 'babydrache' || p.visual === 'drache' || p.visual === 'steinkatapult';
+    return SHOT_OF[p.visual] !== undefined;
   }
 
   handleEvent(ev: MatchEvent): void {
@@ -187,7 +215,7 @@ export class FigureLayer {
     const base = this.bodyPool.get(`fig_base_${e.team}`);
     base.setDisplaySize(size * (e.flying ? 0.85 : 1.05), size * (e.flying ? 0.38 : 0.48)).setDepth(90);
     if (e.flying) base.setAlpha(0.75);
-    const v: FigView = { def, key, body, base, size, scale, frame, born: now, lastX: e.x, lastY: e.y, moveHold: 0, walkPhase: phaseOffset(e.id), off: phaseOffset(e.id + 7919), lean: 0 };
+    const v: FigView = { def, key, body, base, size, scale, frame, born: now, lastX: e.x, lastY: e.y, moveHold: 0, walkPhase: phaseOffset(e.id), off: phaseOffset(e.id + 7919), lean: 0, ice: null, mound: null };
     this.views.set(e.id, v);
     if (withFx) this.spawnFx(e, v);
     return v;
@@ -259,6 +287,16 @@ export class FigureLayer {
       if (e.kind === 'tower' || !e.alive) continue;
       seen.add(e.id);
       const v = this.views.get(e.id) ?? this.makeView(e, now);
+      if (e.burrowTimer > 0) {
+        this.renderBurrow(e, v, now);
+        continue;
+      }
+      if (v.mound) {
+        this.fxPool.release(v.mound);
+        v.mound = null;
+        v.body.setVisible(true);
+        v.base.setVisible(true);
+      }
       this.pickFrame(e, v, now, dt);
       v.lastX = e.x;
       v.lastY = e.y;
@@ -280,20 +318,31 @@ export class FigureLayer {
       // Erscheinen: kurz aufploppen; während der Einsatzzeit halb durchsichtig
       const age = now - v.born;
       let s = age < 0.25 && !this.simple ? 0.55 + 0.45 * Phaser.Math.Easing.Back.Out(age / 0.25) : 1;
+      let alpha = 1;
       if (e.deployTimer > 0) {
-        v.body.setAlpha(0.55);
+        alpha = 0.55;
         s *= 0.92 + 0.08 * Math.sin(now * 12);
-      } else v.body.setAlpha(1);
+      }
+      // Unsichtbar: eigener Geist halbtransparent, gegnerischer nur als schwaches Schimmern
+      const hidden = e.invisible && e.team !== 0;
+      if (e.invisible) alpha = e.team === 0 ? 0.45 : 0.1 + 0.06 * Math.sin(now * 5 + v.off * 6);
+      v.body.setAlpha(alpha);
+      v.base.setAlpha(hidden ? 0 : e.flying ? 0.75 : 1);
       v.body.setScale(v.scale * s);
 
-      if (this.fx !== 'low' && sinceHit >= 0 && sinceHit < 0.08) v.body.setTintFill(0xffffff);
+      if (this.fx !== 'low' && sinceHit >= 0 && sinceHit < 0.08 && !hidden) v.body.setTintFill(0xffffff);
+      else if (e.frozen > 0) v.body.setTint(0x86c4ff);
+      else if (e.rage > 0) v.body.setTint(Math.sin(now * 10 + v.off * 6) > 0 ? 0xff8a78 : 0xffb4a4);
+      else if (e.poisonTime > 0) v.body.setTint(0xb4ec8c);
+      else if (e.clone) v.body.setTint(0x9cf0e2);
       else v.body.clearTint();
+      this.renderIce(e, v, x, y, hidden ? alpha : 1);
 
       v.base.setPosition(cx, cy + v.size * (e.flying ? 0.22 : 0.36));
       x = cx;
 
-      // Lebensbalken
-      if (!this.hpAlways && e.hp >= e.maxHp) continue;
+      // Lebensbalken (nicht bei unsichtbaren Gegnern)
+      if (hidden || (!this.hpAlways && e.hp >= e.maxHp)) continue;
       const bw = Math.max(24, v.size * 0.8);
       const by = y - v.size * 0.6 - 6;
       const frac = Math.max(0, e.hp / e.maxHp);
@@ -306,15 +355,141 @@ export class FigureLayer {
       if (!seen.has(id)) this.releaseView(id, v);
     }
 
+    this.updateZones(m);
     this.updateCorpses(dt);
     this.updateShots(m, dt);
     this.updateParticles(dt);
   }
 
   private releaseView(id: number, v: FigView): void {
+    this.dropExtras(v);
     this.bodyPool.release(v.body);
     this.bodyPool.release(v.base);
     this.views.delete(id);
+  }
+
+  private dropExtras(v: FigView): void {
+    if (v.ice) this.fxPool.release(v.ice);
+    if (v.mound) this.fxPool.release(v.mound);
+    v.ice = null;
+    v.mound = null;
+    v.body.setVisible(true);
+    v.base.setVisible(true);
+  }
+
+  /** Eingefroren: Eiskristalle über der Figur. */
+  private renderIce(e: Entity, v: FigView, x: number, y: number, vis: number): void {
+    if (e.frozen > 0) {
+      if (!v.ice) v.ice = this.fxPool.get('fx_icecrust');
+      const d = v.size * 1.05;
+      v.ice.setDisplaySize(d, d).setPosition(x, y + v.size * 0.05).setDepth(v.body.depth + 0.5).setAlpha(Math.min(1, e.frozen / 0.3) * 0.9 * vis);
+    } else if (v.ice) {
+      this.fxPool.release(v.ice);
+      v.ice = null;
+    }
+  }
+
+  /** Gräber unter der Erde: Figur versteckt, ein Erdhügel wandert mit Erdspur zur Zielstelle. */
+  private renderBurrow(e: Entity, v: FigView, now: number): void {
+    const total = this.match.config.units[e.defId]?.burrowTime ?? 1;
+    const k = Math.max(0, Math.min(1, 1 - e.burrowTimer / total));
+    const from = e.burrowFrom ?? { x: e.x, y: e.y };
+    const wx = from.x + (e.x - from.x) * k;
+    const wy = from.y + (e.y - from.y) * k;
+    const px = this.host.sx(wx);
+    const py = this.host.sy(wy);
+    v.body.setVisible(false);
+    v.base.setVisible(false);
+    v.born = now;
+    if (!v.mound) v.mound = this.fxPool.get('fx_mound');
+    const T = this.host.T;
+    v.mound.setDisplaySize(T * 1.1, T * 0.66).setPosition(px, py + Math.sin(now * 30) * 1.5).setDepth(100 + py).setAlpha(e.team === 0 ? 1 : 0.95);
+    // Erdspur
+    if (this.fx !== 'low' && Math.random() < (this.fx === 'high' ? 0.7 : 0.35)) {
+      this.particle('fxp_dust', px + (Math.random() - 0.5) * T * 0.4, py + T * 0.1, T * 0.6, {
+        vz: 8,
+        life: 0.5,
+        s0: 0.5,
+        s1: 1.1,
+        a0: 0.7,
+        tint: 0xa08060,
+        depth: 99 + py,
+      });
+    }
+  }
+
+  /** Wut-Zonen: rotes Feld solange der Trank wirkt. */
+  private updateZones(m: Match): void {
+    const T = this.host.T;
+    let n = 0;
+    for (const z of m.zones) {
+      const fade = Math.min(1, z.timer / 0.4);
+      const d = z.radius * 2 * T;
+      const x = this.host.sx(z.x);
+      const y = this.host.sy(z.y);
+      const fill = this.zoneImgs[n] ?? (this.zoneImgs[n] = this.fxPool.get('fx_circle'));
+      const ring = this.zoneImgs[n + 1] ?? (this.zoneImgs[n + 1] = this.fxPool.get('fx_ring'));
+      n += 2;
+      fill.setTint(0xff2a1a).setPosition(x, y).setDisplaySize(d, d).setDepth(60).setAlpha((0.2 + 0.06 * Math.sin(m.time * 6)) * fade);
+      ring.setTint(0xff4a30).setPosition(x, y).setDisplaySize(d, d).setDepth(61).setAlpha(0.75 * fade);
+      if (this.fx === 'high' && Math.random() < 0.4) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * d * 0.45;
+        this.particle('fxp_glow', x + Math.cos(a) * r, y + Math.sin(a) * r, T * 0.35, { vz: 40, life: 0.5, s0: 1, s1: 0.3, tint: 0xff5030, add: true });
+      }
+    }
+    while (this.zoneImgs.length > n) this.fxPool.release(this.zoneImgs.pop()!);
+  }
+
+  /** Effekte für Zauber, Landungen und Zustände (x, y in Feldern, radius in Feldern). */
+  effect(kind: FxKind, wx: number, wy: number, radius = 1): void {
+    if (this.fx === 'low' || this.simple) return;
+    const T = this.host.T;
+    const x = this.host.sx(wx);
+    const y = this.host.sy(wy);
+    const d = radius * 2 * T;
+    switch (kind) {
+      case 'emerge':
+        this.particle('fx_ring', x, y + T * 0.2, T * 1.8, { life: 0.35, s0: 0.3, s1: 1, a0: 0.7, tint: 0x9a7a52 });
+        this.dust(x, y + T * 0.2, this.amount(6, 10), T * 1.8, 1.3);
+        this.debris('fxp_stone', x, y + T * 0.2, this.amount(3, 5), T * 0.28, 0.9, 0x9a7a52);
+        break;
+      case 'keg':
+        this.particle('fx_ring', x, y + T * 0.2, T * 2.4, { life: 0.35, s0: 0.3, s1: 1, a0: 0.8, tint: 0x9ad860 });
+        this.debris('fxp_wood', x, y, this.amount(4, 7), T * 0.4, 1.2);
+        this.dust(x, y + T * 0.2, this.amount(4, 7), T * 1.6, 1.2);
+        break;
+      case 'ice':
+        this.debris('fxp_ice', x, y, this.amount(5, 10), T * 0.4, 0.9);
+        for (let i = 0, n = this.amount(4, 8); i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * d * 0.45;
+          this.particle('fxp_glow', x + Math.cos(a) * r, y + Math.sin(a) * r, T * 0.5, { vz: 30, life: 0.6, s0: 1, s1: 0.2, tint: 0x9ad8ff, add: true });
+        }
+        break;
+      case 'lightning':
+        for (let i = 0, n = this.amount(5, 10); i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          this.particle('fxp_glow', x, y, T * 0.4, { vx: Math.cos(a) * 160, vy: Math.sin(a) * 90, vz: 60, g: 200, life: 0.4, s0: 1, s1: 0.3, tint: 0xffe060, add: true });
+        }
+        this.dust(x, y, this.amount(3, 6), d * 0.5, 1.4);
+        break;
+      case 'clone':
+        for (let i = 0, n = this.amount(3, 6); i < n; i++) {
+          this.particle('fx_star', x + (Math.random() - 0.5) * T, y - Math.random() * T * 0.8, T * 0.45, {
+            vz: 30 + Math.random() * 30,
+            life: 0.5,
+            s0: 1,
+            s1: 0.2,
+            tint: 0x7af0dc,
+            add: true,
+          });
+        }
+        break;
+      case 'reveal':
+        this.particle('fx_ring', x, y, T * 1.6, { life: 0.35, s0: 0.4, s1: 1.1, a0: 0.7, tint: 0xdfe9f2 });
+        break;
+    }
   }
 
   private watchFps(realDt: number): void {
@@ -341,6 +516,7 @@ export class FigureLayer {
       v = this.makeView(fake, this.lastTime, false);
       this.views.delete(ev.id);
     }
+    this.dropExtras(v);
     v.body.clearTint();
     v.body.setAlpha(1).setScale(v.scale);
     const lift = ev.flying ? this.host.T * 0.6 : 0;
@@ -549,18 +725,39 @@ export class FigureLayer {
         this.dust(x, y, this.amount(5, 8), size * 1.1, 1.3);
         this.debris('fxp_stone', x, y, this.amount(0, 3), size * 0.18, 0.8);
         break;
+      case 'bombs':
+        // zerfällt in dunkle Knochen und Bomben
+        this.debris('fxp_bone', x, y, this.amount(3, 5), size * 0.42, 1, 0x6a6478);
+        this.debris('fxp_bomb', x, y, this.amount(2, 3), size * 0.32, 0.9);
+        this.dust(x, y, this.amount(2, 3), size * 0.8, 0.6);
+        break;
+      case 'pop':
+        // platzt weg
+        this.particle('fx_ring', x, y - size * 0.3, size * 1.2, { life: 0.25, s0: 0.3, s1: 1, a0: 0.8, tint: 0xffffff });
+        this.dust(x, y - size * 0.2, this.amount(3, 5), size * 0.8, 1.4);
+        for (let i = 0, n = this.amount(2, 4); i < n; i++) {
+          this.particle('fx_star', x + (Math.random() - 0.5) * size * 0.6, y - size * 0.3 - Math.random() * size * 0.4, size * 0.35, {
+            vz: 40,
+            life: 0.3,
+            s0: 1,
+            s1: 0.2,
+            tint: 0xfff2a0,
+            add: true,
+          });
+        }
+        break;
     }
   }
 
   // ---------- Geschosse: Feueratem und Katapultstein ----------
 
-  private muzzleOffset(src: Entity | undefined, kind: 'fire' | 'stone'): [number, number] {
+  private muzzleOffset(src: Entity | undefined, kind: ShotKind): [number, number] {
     if (!src) return [0, 0];
     const v = this.views.get(src.id);
     const def = FIGURES[src.defId];
     const size = v?.size ?? this.unitSize(src.radius, src.kind === 'building');
     const lift = src.flying ? this.host.T * 0.6 : 0;
-    const m = def?.muzzle ?? (kind === 'stone' ? [0, -50] : [0, 0]);
+    const m = def?.muzzle ?? (ARC_SHOTS.has(kind) ? [0, -50] : [0, 0]);
     return [m[0] * (src.facing < 0 ? -1 : 1) * (size / 100), m[1] * (size / 100) - lift];
   }
 
@@ -573,13 +770,14 @@ export class FigureLayer {
       let s = this.shots.get(p.id);
       const dist = Math.hypot(p.tx - p.x, p.ty - p.y);
       if (!s) {
-        const kind = p.visual === 'steinkatapult' ? 'stone' : 'fire';
-        const big = p.visual === 'drache';
-        const img = this.fxPool.get(kind === 'stone' ? 'proj_stone' : 'proj_fire');
-        const sz = kind === 'stone' ? T * 0.7 : T * (big ? 0.85 : 0.6);
+        const kind = SHOT_OF[p.visual];
+        const big = p.visual === 'drache' || p.visual === 'magier';
+        const img = this.fxPool.get(p.visual === 'magier' ? 'proj_fireball' : SHOT_TEX[kind]);
+        const sz =
+          kind === 'stone' ? T * 0.7 : kind === 'bomb' ? T * 0.6 : kind === 'cannon' ? T * 0.42 : kind === 'poison' ? T * 0.5 : T * (big ? 0.85 : 0.6);
         img.setDisplaySize(sz, sz).setDepth(4000);
         let shadow: Phaser.GameObjects.Image | null = null;
-        if (kind === 'stone') {
+        if (ARC_SHOTS.has(kind)) {
           shadow = this.fxPool.get('fx_circle');
           shadow.setTint(0x000000).setAlpha(0.3).setDisplaySize(T * 0.5, T * 0.22).setDepth(95);
         }
@@ -590,11 +788,12 @@ export class FigureLayer {
       const prog = Math.max(0, Math.min(1, 1 - dist / s.d0));
       const gx = this.host.sx(p.x);
       const gy = this.host.sy(p.y);
-      if (s.kind === 'stone') {
-        const h = Math.sin(Math.PI * prog) * Math.min(3, s.d0 * 0.35) * T;
+      if (ARC_SHOTS.has(s.kind)) {
+        const hMax = s.kind === 'cannon' ? Math.min(0.8, s.d0 * 0.1) : Math.min(3, s.d0 * 0.35);
+        const h = Math.sin(Math.PI * prog) * hMax * T;
         const x = gx + s.ox * (1 - prog);
         const y = gy + s.oy * (1 - prog) - h;
-        s.img.setPosition(x, y).setRotation(s.img.rotation + dt * 9);
+        s.img.setPosition(x, y).setRotation(s.img.rotation + dt * (s.kind === 'cannon' ? 0 : 9));
         s.shadow!.setPosition(gx, gy + T * 0.2).setAlpha(0.15 + 0.15 * (1 - Math.sin(Math.PI * prog)));
         s.lastX = gx;
         s.lastY = gy;
@@ -602,12 +801,18 @@ export class FigureLayer {
         const x = gx + s.ox * (1 - prog);
         const y = gy + (s.oy * (1 - prog) - T * 0.3 * prog);
         s.img.setPosition(x, y).setRotation(Math.atan2(p.ty - p.y, p.tx - p.x));
-        // Flammenspur vom Maul bis zur Flammenspitze
-        const n = dt > 0 ? this.amount(1, 3) : 0;
+        // Flammenspur vom Maul bis zur Flammenspitze (Giftkugel: grüne Spur)
+        const poison = s.kind === 'poison';
+        if (poison) s.img.setRotation(s.img.rotation + dt * 6);
+        const n = dt > 0 ? this.amount(1, poison ? 2 : 3) : 0;
         for (let i = 0; i < n; i++) {
           const k = Math.random() * 0.5;
           const px = x + (s.lastX ? (s.lastX - x) * k : 0);
           const py = y + (s.lastY ? (s.lastY - y) * k : 0);
+          if (poison) {
+            this.particle('fxp_poison', px + (Math.random() - 0.5) * 6, py + (Math.random() - 0.5) * 6, T * 0.45, { vz: 10, life: 0.3, s0: 0.9, s1: 0.3, a0: 0.8 });
+            continue;
+          }
           this.particle('fxp_flame', px + (Math.random() - 0.5) * 6, py + (Math.random() - 0.5) * 6, T * (s.big ? 0.9 : 0.65), {
             vx: (Math.random() - 0.5) * 30,
             vy: (Math.random() - 0.5) * 30,
@@ -666,6 +871,27 @@ export class FigureLayer {
           tint: 0xffb030,
         });
       }
+    } else if (s.kind === 'poison') {
+      // Giftwolke in Größe des Wirkungsbereichs
+      this.particle('fx_ring', s.lastX, s.lastY, d, { life: 0.35, s0: 0.35, s1: 1, a0: 0.85, tint: 0x7be04a });
+      for (let i = 0, n = this.amount(3, 6); i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * d * 0.4;
+        this.particle('fxp_poison', s.lastX + Math.cos(a) * r, s.lastY + Math.sin(a) * r * 0.6, T * 0.8, { vz: 15, life: 0.5, s0: 0.6, s1: 1.3, a0: 0.8 });
+      }
+    } else if (s.kind === 'bomb') {
+      // Bombenfass explodiert
+      this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, d, { life: 0.3, s0: 0.35, s1: 1, a0: 0.85, tint: 0xff8a2a });
+      for (let i = 0, n = this.amount(3, 5); i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * d * 0.35;
+        this.particle('fxp_flame', s.lastX + Math.cos(a) * r, s.lastY + Math.sin(a) * r * 0.6, T * 0.9, { vz: 30, life: 0.3, s0: 0.6, s1: 1.2, a0: 0.9, tint: flameTint() });
+      }
+      this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 4), T * 1.4, 1.1);
+      this.debris('fxp_wood', s.lastX, s.lastY + T * 0.2, this.amount(1, 3), T * 0.3, 1);
+    } else if (s.kind === 'cannon') {
+      this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, T * 1.1, { life: 0.25, s0: 0.4, s1: 1, a0: 0.6, tint: 0xd8c8a0 });
+      this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 3), T * 1.1, 0.9);
     } else {
       this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, d, { life: 0.3, s0: 0.4, s1: 1, a0: 0.6, tint: 0xd8c8a0 });
       this.dust(s.lastX, s.lastY + T * 0.2, this.amount(3, 5), T * 1.6, 1.2);
@@ -680,5 +906,6 @@ export class FigureLayer {
     this.corpses = [];
     this.particles = [];
     this.shots.clear();
+    this.zoneImgs = [];
   }
 }

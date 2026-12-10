@@ -40,6 +40,18 @@ export const PALETTE: Record<string, string> = {
   eyeRed: '#ff5a3c',
   eyeGlow: '#ffd36a',
   fire: '#ffb03a',
+  // Neue Einheiten
+  skinDark: '#c48a64',
+  witchSkin: '#a8c98a',
+  poison: '#7be04a',
+  darkBone: '#4a4556',
+  darkBoneDeep: '#2e2a38',
+  ghost: '#dfe9f2',
+  ghostDark: '#a9bccd',
+  goblin: '#7fbf4a',
+  goblinDark: '#4f8a2c',
+  bat: '#4b3a5e',
+  batWing: '#6d5288',
 };
 
 /** Teamfarben: Spieler blau, Gegner rot (wie Türme und Lebensbalken). */
