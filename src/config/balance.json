@@ -6,8 +6,14 @@
     "riverTop": 14,
     "riverBottom": 16,
     "bridges": [
-      { "x": 3.5, "halfWidth": 1.1 },
-      { "x": 14.5, "halfWidth": 1.1 }
+      {
+        "x": 3.5,
+        "halfWidth": 1.1
+      },
+      {
+        "x": 14.5,
+        "halfWidth": 1.1
+      }
     ],
     "placementMargin": 0.5
   },
@@ -21,8 +27,14 @@
       "radius": 1.1,
       "projectileSpeed": 14,
       "positions": [
-        { "x": 3.5, "y": 24.0 },
-        { "x": 14.5, "y": 24.0 }
+        {
+          "x": 3.5,
+          "y": 24.0
+        },
+        {
+          "x": 14.5,
+          "y": 24.0
+        }
       ]
     },
     "throne": {
@@ -33,7 +45,10 @@
       "range": 7.0,
       "radius": 1.5,
       "projectileSpeed": 14,
-      "position": { "x": 9, "y": 27.3 },
+      "position": {
+        "x": 9,
+        "y": 27.3
+      },
       "activatesWhenDamaged": true
     }
   },
@@ -68,9 +83,36 @@
     "flammentopf"
   ],
   "botDecks": [
-    ["skelett", "skelettarmee", "ritter", "babydrache", "drache", "steinkatapult", "schleimgolem", "flammentopf"],
-    ["skelett", "ritter", "babydrache", "armbrustschuetzin", "knochenturm", "schleimgolem", "flammentopf", "skelettarmee"],
-    ["skelett", "ritter", "armbrustschuetzin", "drache", "steinkatapult", "knochenturm", "flammentopf", "babydrache"]
+    [
+      "skelettarmee",
+      "riese",
+      "magier",
+      "blitztrank",
+      "ritter",
+      "koboldfass",
+      "flammentopf",
+      "fledermausschwarm"
+    ],
+    [
+      "ritter",
+      "graeber",
+      "hexe",
+      "eistrank",
+      "kanonenturm",
+      "babydrache",
+      "skelett",
+      "rammbock"
+    ],
+    [
+      "geist",
+      "drache",
+      "armbrustschuetze",
+      "wuttrank",
+      "klonzauber",
+      "schwarzskelett",
+      "schleimgolem",
+      "skelettarmee"
+    ]
   ],
   "bot": {
     "easy": {
@@ -163,8 +205,28 @@
     "budgetPerWave": 2,
     "hpScalePerWave": 0.08,
     "damageScalePerWave": 0.04,
-    "unitPool": ["skelett", "skelettarmee", "ritter", "babydrache", "armbrustschuetzin", "steinkatapult", "drache", "schleimgolem"],
-    "lateUnitPool": [],
+    "unitPool": [
+      "skelett",
+      "skelettarmee",
+      "ritter",
+      "babydrache",
+      "armbrustschuetzin",
+      "steinkatapult",
+      "drache",
+      "schleimgolem"
+    ],
+    "lateUnitPool": [
+      "riese",
+      "schwarzskelett",
+      "geist",
+      "koboldfass",
+      "fledermausschwarm",
+      "magier",
+      "hexe",
+      "rammbock",
+      "armbrustschuetze",
+      "graeber"
+    ],
     "lateFromWave": 4,
     "bossEvery": 5,
     "bossCard": "schleimgolem"
