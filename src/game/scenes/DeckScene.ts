@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { getConfig } from '../../logic/config';
 import type { CardDef } from '../../logic/types';
 import { M } from '../art';
-import { createFilterBar, type FilterState } from '../cardFilterBar';
+import { createFilterBar, defaultFilterState, type FilterState } from '../cardFilterBar';
+import { coinChip } from '../coinUi';
+import { progression } from '../progressStorage';
 import { cardStatRows, cardTypeName, filterCards } from '../cardInfo';
 import { createCardView, type CardView } from '../cardView';
 import { flash, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, type MenuButton } from '../menuUi';
@@ -23,11 +25,11 @@ export class DeckScene extends MenuBase {
   private info!: Phaser.GameObjects.Text;
   private dirty = false;
   private area!: ScrollArea;
-  private filter: FilterState = { filter: 'all', byCost: false };
+  private filter: FilterState = defaultFilterState();
 
   /** Sammlung: Scrollbereich und Raster */
-  private static readonly GRID_Y = 528;
-  private static readonly GRID_H = 360;
+  private static readonly GRID_Y = 588;
+  private static readonly GRID_H = 300;
   private static readonly COLS = 6;
   private static readonly GW = 104;
   private static readonly GH = 120;
@@ -46,6 +48,7 @@ export class DeckScene extends MenuBase {
     this.collViews = [];
 
     this.header('Deck bauen', 46);
+    coinChip(this, W - 18, 46, 46);
     this.title = mtxt(this, W / 2, 100, '', 21, M.text);
 
     // Deck-Slots: 2 Reihen à 4
@@ -68,6 +71,7 @@ export class DeckScene extends MenuBase {
     this.area = new ScrollArea(this, 0, GRID_Y, W, GRID_H);
     for (const card of cfg.cards) {
       const v = createCardView(this, 0, 0, GW, GH, card);
+      v.setLevel(progression().level(card.id), progression().isHero(card.id));
       v.setInteractive(new Phaser.Geom.Rectangle(0, 0, GW, GH), Phaser.Geom.Rectangle.Contains);
       v.on('pointerup', (p: Phaser.Input.Pointer) => {
         // nicht beim Wischen und nicht außerhalb des sichtbaren Bereichs
@@ -102,7 +106,12 @@ export class DeckScene extends MenuBase {
   /** Raster der Sammlung nach Filter und Sortierung anordnen. */
   private layoutGrid(): void {
     const { COLS, GW, GH } = DeckScene;
-    const shown = filterCards(getConfig().cards, this.filter.filter, this.filter.byCost);
+    const prog = progression();
+    const shown = filterCards(getConfig().cards, this.filter.filter, this.filter.byCost, {
+      levelOf: (id) => prog.level(id),
+      levelFilter: this.filter.levelFilter,
+      byLevel: this.filter.byLevel,
+    });
     const pos = new Map(shown.map((c, i) => [c.id, i]));
     const x0 = (W - (COLS * GW + (COLS - 1) * 8)) / 2;
     for (const v of this.collViews) {
@@ -125,6 +134,7 @@ export class DeckScene extends MenuBase {
       const x = 42 + (i % 4) * (cw + 12) + cw / 2;
       const y = 120 + Math.floor(i / 4) * (ch + 10) + ch / 2;
       const v = createCardView(this, x, y, cw, ch, cfg.cardById[id]);
+      v.setLevel(progression().level(id), progression().isHero(id));
       v.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, ch), Phaser.Geom.Rectangle.Contains);
       v.on('pointerup', () => this.select(id));
       v.setHighlight(id === this.selected);
@@ -178,10 +188,12 @@ export class DeckScene extends MenuBase {
     this.details.removeAll(true);
     const add = (o: Phaser.GameObjects.GameObject) => this.details.add(o);
     add(mtxt(this, 48, 30, card.name, 28, M.goldLight, { origin: [0, 0.5] }));
-    add(mtxt(this, 48, 62, `${cardTypeName(card)} · ${card.cost} Mana`, 18, M.violetLight, { origin: [0, 0.5] }));
+    const lv = progression().level(card.id);
+    const hero = progression().isHero(card.id) ? ' · Held' : '';
+    add(mtxt(this, 48, 62, `${cardTypeName(card)} · ${card.cost} Mana · Level ${lv}${hero}`, 18, M.violetLight, { origin: [0, 0.5] }));
     const desc = mtxt(this, 48, 82, card.description, 16, M.text, { origin: [0, 0], wrap: W - 110, align: 'left', bold: false });
     add(desc);
-    const rows = cardStatRows(card);
+    const rows = cardStatRows(card, lv);
     const sy = Math.max(150, 82 + desc.height + 18);
     rows.forEach(([k, v], i) => {
       const col = i % 2;

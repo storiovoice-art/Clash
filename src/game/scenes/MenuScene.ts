@@ -3,6 +3,7 @@ import { menuButton, MenuBase, mtxt } from '../menuUi';
 import { exitApp } from '../native';
 import { loadSave } from '../storage';
 import { W } from '../ui';
+import { coinChip } from '../coinUi';
 
 export class MenuScene extends MenuBase {
   constructor() {
@@ -12,6 +13,7 @@ export class MenuScene extends MenuBase {
   create(): void {
     this.initMenu();
     loadSave();
+    coinChip(this, W - 18, 46);
 
     // Logo
     const glow = this.add.image(W / 2, 214, 'logo_glow').setDisplaySize(400, 400).setAlpha(0.85);

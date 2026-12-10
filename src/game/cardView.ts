@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import type { CardDef } from '../logic/types';
 import { C, txt } from './ui';
+import { badgeColor } from '../logic/progress/levels';
 
 export interface CardView extends Phaser.GameObjects.Container {
   cardId: string;
@@ -10,6 +11,8 @@ export interface CardView extends Phaser.GameObjects.Container {
   setHighlight(on: boolean): void;
   /** Symbol aus- oder einblenden (z. B. wenn die Figur angezeigt wird). */
   setIconVisible(on: boolean): void;
+  /** Level-Abzeichen (null = ausblenden); hero = goldener Stern für Helden */
+  setLevel(level: number | null, hero?: boolean): void;
 }
 
 function hexToInt(hex: string): number {
@@ -87,6 +90,29 @@ export function createCardView(scene: Phaser.Scene, x: number, y: number, w: num
   };
   cont.setIconVisible = (on: boolean) => {
     icon.setVisible(on);
+  };
+  // Level-Abzeichen unten rechts im Bildbereich (Rahmenfarbe nach Level-Bereich)
+  const lvBg = scene.add.graphics().setVisible(false);
+  const bs = Math.max(22, Math.round(w * 0.2));
+  const lvX = w / 2 - bs / 2 - 6;
+  const lvY = -h / 2 + h * 0.72 - bs / 2 + 2;
+  const lvText = txt(scene, lvX, lvY + 1, '', Math.round(bs * 0.62), '#ffffff', { stroke: true }).setVisible(false);
+  const heroStar = scene.add.image(-w / 2 + bs / 2 + 6, lvY, 'ui_heroStar').setDisplaySize(bs, bs).setVisible(false);
+  cont.add([lvBg, lvText, heroStar]);
+  cont.setLevel = (level: number | null, hero = false) => {
+    heroStar.setVisible(hero && scene.textures.exists('ui_heroStar'));
+    if (level === null) {
+      lvBg.setVisible(false);
+      lvText.setVisible(false);
+      return;
+    }
+    const col = parseInt(badgeColor(level).slice(1), 16);
+    lvBg.clear().setVisible(true);
+    lvBg.fillStyle(0x0b0d1c, 0.92);
+    lvBg.fillRoundedRect(lvX - bs / 2, lvY - bs / 2, bs, bs, 6);
+    lvBg.lineStyle(3, col, 1);
+    lvBg.strokeRoundedRect(lvX - bs / 2, lvY - bs / 2, bs, bs, 6);
+    lvText.setVisible(true).setText(String(level)).setColor(level >= 10 ? '#ffd877' : '#ffffff');
   };
   cont.setHighlight = (on: boolean) => {
     if (on === highlight) return;

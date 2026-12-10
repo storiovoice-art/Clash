@@ -11,6 +11,7 @@ import { menuButton, menuPanel, MenuBase, mtxt } from '../menuUi';
 import { keepScreenOn } from '../native';
 import { W } from '../ui';
 
+import { rewardBlock } from '../coinUi';
 import type { Reward } from '../../logic/progress/rewards';
 
 export interface ArenaResultData {
@@ -89,7 +90,14 @@ export class ArenaResultScene extends MenuBase {
       }
     }
 
-    if (data.rated) this.showElo(data.rated, y);
+    if (data.rated) {
+      this.showElo(data.rated, y);
+      y += 300;
+    }
+    // Münzen: Arena-Sieg bzw. Serienbonus und Turnierbonus in eigenen Zeilen
+    if (data.reward && data.reward.total > 0) rewardBlock(this, W / 2, y + 40, data.reward, null, 44);
+    else if (outcome === 'loss') mtxt(this, W / 2, y + 36, 'Münzen gibt es nur für Siege.', 18, M.textDim, { bold: false });
+    else if (ctx.kind === 'tournament' && outcome === 'win' && !data.decided) mtxt(this, W / 2, y + 36, 'Münzen gibt es für die gewonnene Serie.', 18, M.textDim, { bold: false });
 
     const label = ctx.kind === 'ladder' ? 'Weiter' : outcome === 'draw' ? 'Map wiederholen' : data.decided ? 'Weiter' : 'Nächste Map';
     menuButton(this, W / 2, 1150, 420, 96, label, () => this.next(), { style: 'primary', size: 32 });

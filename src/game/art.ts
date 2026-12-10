@@ -623,6 +623,51 @@ const ICONS: Record<string, (ctx: Ctx) => void> = {
       c.fill();
     }
   },
+  // Münze: Goldtaler mit Rand und kleiner Knochenkrone
+  coin: (c) => {
+    const g = c.createRadialGradient(26, 24, 4, 32, 32, 28);
+    g.addColorStop(0, '#fff2b0');
+    g.addColorStop(0.55, M.gold);
+    g.addColorStop(1, M.goldDark);
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(32, 32, 27, 0, Math.PI * 2);
+    c.fill();
+    stroke(c, '#6b4410', 3);
+    c.stroke();
+    stroke(c, 'rgba(255,240,190,0.8)', 2);
+    c.beginPath();
+    c.arc(32, 32, 20, 0, Math.PI * 2);
+    c.stroke();
+    // Krone
+    c.fillStyle = '#7a4e12';
+    c.beginPath();
+    c.moveTo(20, 40);
+    c.lineTo(18, 24);
+    c.lineTo(25, 31);
+    c.lineTo(32, 20);
+    c.lineTo(39, 31);
+    c.lineTo(46, 24);
+    c.lineTo(44, 40);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#fff2b0';
+    c.fillRect(21, 41, 22, 3);
+  },
+  // Goldener Stern (Held)
+  heroStar: (c) => {
+    c.fillStyle = M.goldLight;
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 27 : 12;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      c.lineTo(32 + Math.cos(a) * r, 33 + Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fill();
+    stroke(c, '#7a4e12', 3);
+    c.stroke();
+  },
   // Sprechblase (Chat im Match)
   chat: (c) => {
     c.fillStyle = '#efeaff';

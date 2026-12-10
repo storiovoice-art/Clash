@@ -6,6 +6,7 @@ import { menuButton, menuPanel, MenuBase, mtxt } from '../menuUi';
 import { keepScreenOn } from '../native';
 import { formatTime, W } from '../ui';
 
+import { rewardBlock } from '../coinUi';
 import type { Reward } from '../../logic/progress/rewards';
 
 export interface ResultData {
@@ -79,6 +80,8 @@ export class ResultScene extends MenuBase {
       line('Turm-Leben übrig', `${Math.round(r.towerHp[0])} : ${Math.round(r.towerHp[1])}`);
     }
     mtxt(this, W / 2, 750, reasonText[r.reason] ?? '', 21, M.textDim, { bold: false });
+    // Münzen (nur für Siege; Überleben: pro Welle)
+    rewardBlock(this, W / 2, 820, data.reward, data.mode === 'practice' ? null : 'Münzen gibt es nur für Siege.');
 
     menuButton(this, W / 2, 900, 420, 100, 'Nochmal', () => this.go('Battle', { mode: data.mode, difficulty: data.difficulty }), {
       style: 'primary',

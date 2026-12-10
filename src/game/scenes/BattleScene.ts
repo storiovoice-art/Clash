@@ -32,6 +32,7 @@ import type { ArenaResultData } from './ArenaResultScene';
 import { getConfig } from '../../logic/config';
 import { Rng } from '../../logic/rng';
 import { matchSetup, type MatchSetup } from '../../logic/progress/matchSetup';
+import { averageLevel } from '../../logic/progress/botLevels';
 import { computeReward, type Reward } from '../../logic/progress/rewards';
 import { arenaOf } from '../../logic/ladder/elo';
 import { progression } from '../progressStorage';
@@ -506,7 +507,11 @@ export class BattleScene extends BaseScene {
       const n = txt(this, 0, 76, f.name, 24, C.text, { stroke: true });
       fitWidth(n, pw - 24);
       p.add(n);
-      p.add(txt(this, 0, 116, `${f.elo} ELO`, 20, left ? '#9cc8ff' : '#ffaaa0', { stroke: true }));
+      p.add(txt(this, 0, 112, `${f.elo} ELO`, 20, left ? '#9cc8ff' : '#ffaaa0', { stroke: true }));
+      // durchschnittliches Kartenlevel des Decks
+      const team = left ? 0 : 1;
+      const avg = averageLevel(this.setup.levels[team], this.match.players[team].deckList);
+      p.add(txt(this, 0, 142, `Ø Kartenlevel ${avg.toLocaleString('de-DE', { maximumFractionDigits: 1 })}`, 17, C.textDim, { stroke: true }));
       return p;
     };
     const lp = side(ctx.player, true);
@@ -559,6 +564,7 @@ export class BattleScene extends BaseScene {
       const x = 100 + i * (cw + 5) + cw / 2;
       const v = createCardView(this, x, cy, cw, ch, this.match.card(p.deck.hand[i]));
       v.setDepth(DEPTH_UI + 2);
+      this.setHandLevel(v);
       v.setInteractive(new Phaser.Geom.Rectangle(0, 0, cw, ch), Phaser.Geom.Rectangle.Contains);
       v.on('pointerdown', (ptr: Phaser.Input.Pointer) => this.onCardDown(i, ptr));
       this.handViews.push(v);
@@ -805,10 +811,18 @@ export class BattleScene extends BaseScene {
     if (res.reason === 'mana') this.deselect();
   }
 
+  /** Level-Abzeichen einer Handkarte (Level des Spielers in diesem Match). */
+  private setHandLevel(v: CardView): void {
+    v.setLevel(this.match.cardLevel(0, v.cardId), this.setup.heroes[0].includes(v.cardId));
+  }
+
   private refreshHand(): void {
     const p = this.match.players[0];
     this.handViews.forEach((v, i) => {
-      if (v.cardId !== p.deck.hand[i]) v.setCard(this.match.card(p.deck.hand[i]));
+      if (v.cardId !== p.deck.hand[i]) {
+        v.setCard(this.match.card(p.deck.hand[i]));
+        this.setHandLevel(v);
+      }
     });
     if (this.nextView.cardId !== p.deck.next) this.nextView.setCard(this.match.card(p.deck.next));
   }
