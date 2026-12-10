@@ -22,17 +22,18 @@ export class MenuScene extends MenuBase {
     mtxt(this, W / 2, 440, 'A R E N A', 28, M.violetLight, { title: true });
 
     const bw = 460;
-    menuButton(this, W / 2, 545, bw, 100, 'Spielen', () => this.go('Mode'), { style: 'primary', icon: 'ui_play', size: 40 });
-    const items: [string, string, string][] = [
-      ['Profil', 'ui_profile', 'Profile'],
+    menuButton(this, W / 2, 530, bw, 92, 'Spielen', () => this.go('Mode'), { style: 'primary', icon: 'ui_play', size: 38 });
+    menuButton(this, W / 2, 632, bw, 86, 'Arenenmodus', () => this.go('Arena'), { style: 'primary', icon: 'ui_arena', size: 32 });
+    const items: [string, string, string, object?][] = [
+      ['Profil', 'ui_profile', 'Profile', { returnTo: 'Menu' }],
       ['Deck', 'ui_deck', 'Deck'],
       ['Kartensammlung', 'ui_book', 'Collection'],
       ['Statistiken', 'ui_stats', 'Stats'],
       ['Einstellungen', 'ui_gear', 'Settings'],
       ['Info', 'ui_info', 'Info'],
     ];
-    items.forEach(([label, icon, key], i) => {
-      menuButton(this, W / 2, 660 + i * 84, bw, 70, label, () => this.go(key), { icon, size: 27 });
+    items.forEach(([label, icon, key, data], i) => {
+      menuButton(this, W / 2, 728 + i * 76, bw, 64, label, () => this.go(key, data), { icon, size: 26 });
     });
 
     mtxt(this, W / 2, 1200, 'Offline · ohne Konto · ohne Werbung', 17, M.textDim, { bold: false });

@@ -12,12 +12,16 @@ import { H, W } from '../ui';
 const LIST_TOP = 812;
 
 export class ProfileScene extends MenuBase {
+  /** Zurück zum Hauptmenü oder zum Arenenmodus (bleibt über den Avatar-Editor hinweg erhalten) */
+  private returnTo = 'Menu';
+
   constructor() {
     super('Profile');
   }
 
-  create(): void {
+  create(data?: { returnTo?: string }): void {
     this.initMenu();
+    if (data?.returnTo) this.returnTo = data.returnTo;
     const svc = arena();
     const profile = svc.profile();
     if (!profile) {
@@ -89,6 +93,6 @@ export class ProfileScene extends MenuBase {
   }
 
   onBack(): void {
-    this.go('Menu');
+    this.go(this.returnTo);
   }
 }

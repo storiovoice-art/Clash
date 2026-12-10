@@ -14,7 +14,11 @@ import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
 import type { ResultData } from './ResultScene';
 import { botSetupForElo } from '../../logic/ladder/botStrength';
 import type { Outcome } from '../../logic/ladder/arenaState';
-import { abortMarkerFor, type ArenaMatchCtx } from '../arenaFlow';
+import { abortMarkerFor, type ArenaMatchCtx, type Fighter } from '../arenaFlow';
+import { getArenaConfig, hexColor } from '../../logic/ladder/arenaConfig';
+import { seriesRow } from '../arenaUi';
+import { avatarTexture, emblemTexture } from '../avatarArt';
+import { embedTexture, glassTexture, type TimeState } from '../hudArt';
 import { arena } from '../arenaStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
@@ -60,8 +64,19 @@ class ImagePool {
   }
 }
 
+/** Text auf eine Breite kürzen (mit "…"). */
+function fitWidth(t: Phaser.GameObjects.Text, max: number): void {
+  let s = t.text;
+  while (s.length > 2 && t.width > max) {
+    s = s.slice(0, -1);
+    t.setText(s + '…');
+  }
+}
+
 const LOGIC_DT = 1 / 60;
+/** Obere Leiste: klassisch 56, im Arenenmodus/Turnier 86 (Namensschilder, Zeit- und Serien-Embed). */
 const TOP_BAR = 56;
+const TOP_BAR_ARENA = 86;
 const PANEL_TOP = 1052;
 const DEPTH_UI = 10000;
 
@@ -73,6 +88,13 @@ export class BattleScene extends BaseScene {
   /** Arena- bzw. Turnier-Match (sonst null) */
   private actx: ArenaMatchCtx | null = null;
   private palette: FieldPalette = CLASSIC;
+  private topBar = TOP_BAR;
+  /** Intro vor Arena-/Turnier-Matches (solange sichtbar, läuft das Match nicht) */
+  private introLayer: Phaser.GameObjects.Container | null = null;
+  private timeEmbed!: Phaser.GameObjects.Image;
+  private timeEmbedSize: [number, number] = [210, 50];
+  private timeState: TimeState = 'normal';
+  private timePulse: Phaser.Tweens.Tween | null = null;
   private T = 33;
   private ox = 0;
   private oy = 0;
@@ -141,6 +163,10 @@ export class BattleScene extends BaseScene {
     const save = loadSave();
     this.actx = data.arena ?? null;
     this.palette = this.actx ? mapPalette(this.actx.map) : CLASSIC;
+    this.topBar = this.actx ? TOP_BAR_ARENA : TOP_BAR;
+    this.introLayer = null;
+    this.timeState = 'normal';
+    this.timePulse = null;
     if (this.actx) {
       // Arenenmodus: Duell-Regeln, Deck des Gegners und Bot-Stärke aus seiner ELO
       this.mode = 'duel';
@@ -168,9 +194,9 @@ export class BattleScene extends BaseScene {
     this.lastSecond = -1;
 
     const a = this.match.arena;
-    this.T = Math.floor(Math.min(W / a.width, (PANEL_TOP - TOP_BAR - 6) / a.height));
+    this.T = Math.floor(Math.min(W / a.width, (PANEL_TOP - this.topBar - 6) / a.height));
     this.ox = Math.round((W - a.width * this.T) / 2);
-    this.oy = TOP_BAR + Math.round((PANEL_TOP - TOP_BAR - a.height * this.T) / 2);
+    this.oy = this.topBar + Math.round((PANEL_TOP - this.topBar - a.height * this.T) / 2);
 
     this.fxPool = new ImagePool(this);
     this.projPool = new ImagePool(this);
@@ -200,10 +226,15 @@ export class BattleScene extends BaseScene {
     this.createHand();
     this.setupInput();
 
-    if (this.actx) this.toast(`Map: ${arenaName(this.actx.map)}`);
+    if (this.actx) this.playIntro();
     else if (this.mode === 'practice') this.toast('Übungsmodus: Probiere deine Karten aus!');
     else if (this.mode === 'survival') this.toast('Halte die Wellen auf!');
     else this.toast('Zerstöre die gegnerischen Türme!');
+  }
+
+  /** Match steht still (Pause oder Intro). */
+  private get halted(): boolean {
+    return this.paused || this.introLayer !== null;
   }
 
   // ---------- Koordinaten ----------
@@ -305,26 +336,164 @@ export class BattleScene extends BaseScene {
   }
 
   private createHud(): void {
+    const top = this.topBar;
     const g = this.add.graphics().setDepth(DEPTH_UI);
     g.fillStyle(0x0e0b12, 0.92);
-    g.fillRect(0, 0, W, TOP_BAR);
+    g.fillRect(0, 0, W, top);
     g.lineStyle(2, C.goldDark, 1);
-    g.lineBetween(0, TOP_BAR, W, TOP_BAR);
-    this.timerText = txt(this, W / 2, 22, '3:00', 30, C.text, { stroke: true }).setDepth(DEPTH_UI + 1);
-    this.subText = txt(this, W / 2, 46, '', 13, C.textDim, { bold: false }).setDepth(DEPTH_UI + 1);
-    const timed = this.match.modeDef.timed;
-    if (this.mode !== 'survival' && this.mode !== 'practice') {
-      this.add.image(28, 28, 'crown').setDisplaySize(30, 28).setTint(C.player).setDepth(DEPTH_UI + 1);
-      this.crownTexts.push(txt(this, 50, 28, 'Du: 0', 22, '#9cc8ff', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
-      this.add.image(476, 28, 'crown').setDisplaySize(30, 28).setTint(C.enemy).setDepth(DEPTH_UI + 1);
-      this.crownTexts.push(txt(this, 498, 28, 'Bot: 0', 22, '#ffaaa0', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
-    } else {
-      this.crownTexts.push(txt(this, 20, 28, '', 20, C.textGold, { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+    g.lineBetween(0, top, W, top);
+    if (this.actx) this.createArenaHud();
+    else {
+      // Zeit-Embed oben in der Mitte (alle Modi)
+      this.timeEmbedSize = [210, 50];
+      this.timeEmbed = this.add.image(W / 2, 28, embedTexture(this, 210, 50, 'normal')).setDisplaySize(210, 50).setDepth(DEPTH_UI + 1);
+      this.timerText = txt(this, W / 2, 21, '3:00', 27, C.text, { stroke: true }).setDepth(DEPTH_UI + 2);
+      this.subText = txt(this, W / 2, 43, '', 12, C.textDim, { bold: false }).setDepth(DEPTH_UI + 2);
+      if (this.mode !== 'survival' && this.mode !== 'practice') {
+        this.add.image(28, 28, 'crown').setDisplaySize(30, 28).setTint(C.player).setDepth(DEPTH_UI + 1);
+        this.crownTexts.push(txt(this, 50, 28, 'Du: 0', 22, '#9cc8ff', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+        this.add.image(488, 28, 'crown').setDisplaySize(30, 28).setTint(C.enemy).setDepth(DEPTH_UI + 1);
+        this.crownTexts.push(txt(this, 508, 28, 'Bot: 0', 22, '#ffaaa0', { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+      } else {
+        this.crownTexts.push(txt(this, 20, 28, '', 20, C.textGold, { origin: [0, 0.5], stroke: true }).setDepth(DEPTH_UI + 1));
+      }
     }
-    void timed;
-    const pb = button(this, W - 38, 28, 60, 44, 'II', () => this.togglePause(), { size: 22 });
+    const pb = button(this, W - 38, top / 2, 60, 44, 'II', () => this.togglePause(), { size: 22 });
     pb.setDepth(DEPTH_UI + 2);
     this.toastText = txt(this, W / 2, this.sy(this.match.arena.centerY), '', 30, C.textGold, { stroke: true, wrap: 600 }).setDepth(DEPTH_UI + 5).setAlpha(0);
+  }
+
+  /**
+   * Arena/Turnier: links Namensschilder (Gegner oben, Spieler unten, mit Kronen), Mitte Zeit-Embed
+   * (im Turnier nach oben erweitert: Name, Runde, Pokal in Prestige-Farbe), rechts Serien-Embed.
+   * Alles liegt in der oberen Leiste und verdeckt weder Türme noch Hand, Mana-Leiste oder Spielfeld.
+   */
+  private createArenaHud(): void {
+    const ctx = this.actx!;
+    const D = DEPTH_UI + 1;
+    const rows: [number, Fighter, number, string][] = [
+      [22, ctx.opponent, C.enemy, '#ffaaa0'],
+      [63, ctx.player, C.player, '#9cc8ff'],
+    ];
+    rows.forEach(([y, f, col, tcol], i) => {
+      const ring = this.add.graphics().setDepth(D);
+      ring.lineStyle(2, col, 1);
+      ring.strokeCircle(24, y, 18);
+      this.add.image(24, y, avatarTexture(this, f.avatar)).setDisplaySize(34, 34).setDepth(D);
+      const t = txt(this, 48, y, f.name, 16, tcol, { origin: [0, 0.5], stroke: true }).setDepth(D);
+      fitWidth(t, 150);
+      this.add.image(214, y, 'crown').setDisplaySize(22, 20).setTint(col).setDepth(D);
+      // Reihenfolge der Kronen-Texte wie bisher: [0] = Spieler, [1] = Gegner
+      this.crownTexts[1 - i] = txt(this, 230, y, '0', 18, tcol, { origin: [0, 0.5], stroke: true }).setDepth(D);
+    });
+    const t = ctx.tournament;
+    const prestigeCol = t ? getArenaConfig().tournament.prestige[t.prestige - 1].color : getArenaConfig().ladder.neutralColor;
+    if (t) {
+      this.timeEmbedSize = [200, 80];
+      this.timeEmbed = this.add.image(W / 2, 43, embedTexture(this, 200, 80, 'normal')).setDisplaySize(200, 80).setDepth(D);
+      const n = txt(this, W / 2, 15, t.name, 12, '#ffd877', { title: true }).setDepth(D + 1);
+      fitWidth(n, 186);
+      const r = txt(this, W / 2 + 10, 32, t.roundName, 12, C.textDim, { bold: false }).setDepth(D + 1);
+      this.add.image(r.x - r.width / 2 - 12, 32, 'ui_trophy').setDisplaySize(16, 16).setTint(hexColor(prestigeCol)).setDepth(D + 1);
+      this.timerText = txt(this, W / 2, 60, '3:00', 26, C.text, { stroke: true }).setDepth(D + 1);
+      this.subText = txt(this, W / 2, -100, '', 1, C.textDim).setVisible(false);
+    } else {
+      this.timeEmbedSize = [180, 62];
+      this.timeEmbed = this.add.image(W / 2, 43, embedTexture(this, 180, 62, 'normal')).setDisplaySize(180, 62).setDepth(D);
+      this.timerText = txt(this, W / 2, 35, '3:00', 28, C.text, { stroke: true }).setDepth(D + 1);
+      this.subText = txt(this, W / 2, 62, '', 12, C.textDim, { bold: false }).setDepth(D + 1);
+    }
+    // Serien-Embed: Prestige-Farbe (Arena: neutral blau-grau), Bo-Label und Map-Icons
+    const sx = 556;
+    this.add.image(sx, 43, embedTexture(this, 150, 72, prestigeCol)).setDisplaySize(150, 72).setDepth(D);
+    txt(this, sx, 21, `Bo${ctx.bestOf}`, 15, prestigeCol, { stroke: true }).setDepth(D + 1);
+    seriesRow(this, sx, 55, ctx.series, ctx.playerSide, 22, { pulse: this.fx !== 'low' }).setDepth(D + 1);
+  }
+
+  /** Farbe und Animation des Zeit-Embeds: normal, letzte 30 Sekunden, Verlängerung. */
+  private setTimeState(st: TimeState): void {
+    if (st === this.timeState) return;
+    this.timeState = st;
+    const [w, h] = this.timeEmbedSize;
+    this.tweens.killTweensOf(this.timeEmbed);
+    this.timeEmbed.setTexture(embedTexture(this, w, h, st)).setDisplaySize(w, h).setAlpha(1);
+    this.timePulse?.stop();
+    this.timePulse = null;
+    this.timerText.setScale(1);
+    if (st === 'normal' || this.fx === 'low') return;
+    // Pulsieren: Uhrzeit (ab mittlerer Effektqualität), dazu die Fläche (hohe Qualität)
+    const dur = st === 'warn' ? 500 : 800;
+    this.timePulse = this.tweens.add({ targets: this.timerText, scale: st === 'warn' ? 1.08 : 1.05, duration: dur, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (this.fx === 'high') this.tweens.add({ targets: this.timeEmbed, alpha: 0.7, duration: dur, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  // ---------- Intro (Arena und Turnier) ----------
+
+  /** Ca. 2,5 s: Glas-Tafeln gleiten von den Seiten herein, "VS" in der Mitte; Antippen überspringt. */
+  private playIntro(): void {
+    const ctx = this.actx!;
+    const c = this.add.container(0, 0).setDepth(DEPTH_UI + 60);
+    this.introLayer = c;
+    const quick = this.fx === 'low';
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x02030a, 0.62).setInteractive();
+    c.add(shade);
+    const t = ctx.tournament;
+    const prestigeCol = t ? getArenaConfig().tournament.prestige[t.prestige - 1].color : getArenaConfig().ladder.neutralColor;
+    // Kopfzeile
+    if (t) {
+      c.add(txt(this, W / 2, 300, t.name, 40, '#ffd877', { title: true, stroke: true, wrap: W - 60 }));
+      c.add(txt(this, W / 2, 360, `${t.roundName} · Bo${ctx.bestOf} · Map ${ctx.series.winners.length + 1}`, 22, prestigeCol, { stroke: true }));
+    } else {
+      c.add(txt(this, W / 2, 330, `Arena ${ctx.map}: ${arenaName(ctx.map)}, Bo1`, 30, '#ffd877', { title: true, stroke: true, wrap: W - 60 }));
+    }
+    // Spieler links, Gegner rechts
+    const pw = 300;
+    const ph = 330;
+    const side = (f: Fighter, left: boolean): Phaser.GameObjects.Container => {
+      const p = this.add.container(left ? 30 + pw / 2 : W - 30 - pw / 2, 600);
+      p.add(this.add.image(0, 0, glassTexture(this, pw, ph, left ? '#4a8fe0' : '#d9504a')).setDisplaySize(pw, ph));
+      p.add(this.add.image(0, -50, avatarTexture(this, f.avatar)).setDisplaySize(170, 170));
+      if (f.emblem) p.add(this.add.image(62, 10, emblemTexture(this, f.emblem)).setDisplaySize(60, 60));
+      const n = txt(this, 0, 76, f.name, 24, C.text, { stroke: true });
+      fitWidth(n, pw - 24);
+      p.add(n);
+      p.add(txt(this, 0, 116, `${f.elo} ELO`, 20, left ? '#9cc8ff' : '#ffaaa0', { stroke: true }));
+      return p;
+    };
+    const lp = side(ctx.player, true);
+    const rp = side(ctx.opponent, false);
+    c.add([lp, rp]);
+    const vs = txt(this, W / 2, 600, 'VS', 64, '#ffd877', { title: true, stroke: true });
+    c.add(vs);
+    if (t) c.add(seriesRow(this, W / 2, 870, ctx.series, ctx.playerSide, 54, { labels: true, pulse: !quick }));
+    c.add(txt(this, W / 2, 1000, 'Tippen zum Überspringen', 18, C.textDim, { bold: false, stroke: true }));
+    if (!quick) {
+      const lx = lp.x;
+      const rx = rp.x;
+      lp.x = -pw;
+      rp.x = W + pw;
+      this.tweens.add({ targets: lp, x: lx, duration: 420, ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: rp, x: rx, duration: 420, ease: 'Cubic.easeOut' });
+      vs.setScale(0);
+      this.tweens.add({ targets: vs, scale: 1, duration: 360, delay: 380, ease: 'Back.easeOut' });
+    }
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      this.tweens.add({
+        targets: c,
+        alpha: 0,
+        duration: 220,
+        onComplete: () => {
+          c.destroy();
+          this.introLayer = null;
+          this.toast('Los!');
+        },
+      });
+    };
+    shade.on('pointerup', end);
+    this.time.delayedCall(2500, end);
   }
 
   private createHand(): void {
@@ -366,7 +535,7 @@ export class BattleScene extends BaseScene {
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
       if (this.dragging && this.selected !== null) {
         this.dragging = false;
-        if (wp.y < PANEL_TOP && wp.y > TOP_BAR) {
+        if (wp.y < PANEL_TOP && wp.y > this.topBar) {
           this.tryPlay(this.selected, wp.x, wp.y);
         } else if (this.reselect && Math.hypot(wp.x - this.dragStart.x, wp.y - this.dragStart.y) < 20) {
           // Gewählte Karte erneut angetippt: Auswahl aufheben.
@@ -384,15 +553,15 @@ export class BattleScene extends BaseScene {
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       unlockAudio();
       const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
-      if (this.paused || this.ended) return;
-      if (this.allowTap && !this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > TOP_BAR) {
+      if (this.halted || this.ended) return;
+      if (this.allowTap && !this.dragging && this.selected !== null && wp.y < PANEL_TOP && wp.y > this.topBar) {
         this.tryPlay(this.selected, wp.x, wp.y);
       }
     });
   }
 
   private onCardDown(i: number, ptr: Phaser.Input.Pointer): void {
-    if (this.paused || this.ended) return;
+    if (this.halted || this.ended) return;
     const wp = this.cameras.main.getWorldPoint(ptr.x, ptr.y);
     if (!this.allowDrag) {
       // Nur Tippen: Karte an-/abwählen, dann aufs Feld tippen.
@@ -472,7 +641,7 @@ export class BattleScene extends BaseScene {
   private updateGhost(px: number, py: number): void {
     if (this.selected === null) return;
     this.ghostRing.clear();
-    if (py >= PANEL_TOP || py <= TOP_BAR) {
+    if (py >= PANEL_TOP || py <= this.topBar) {
       this.ghost.setVisible(false);
       return;
     }
@@ -567,7 +736,7 @@ export class BattleScene extends BaseScene {
   }
 
   onBack(): void {
-    if (this.ended) return;
+    if (this.ended || this.introLayer) return;
     if (this.selected !== null) return this.deselect();
     this.togglePause();
   }
@@ -575,7 +744,7 @@ export class BattleScene extends BaseScene {
   // ---------- Hauptschleife ----------
 
   update(_time: number, delta: number): void {
-    if (!this.paused && !this.ended) {
+    if (!this.halted && !this.ended) {
       this.acc += Math.min(delta / 1000, 0.1);
       let steps = 0;
       while (this.acc >= LOGIC_DT && steps < 6) {
@@ -734,7 +903,7 @@ export class BattleScene extends BaseScene {
   }
 
   private updateDamageNumbers(dt: number): void {
-    const step = this.paused ? 0 : Math.min(dt, 0.1);
+    const step = this.halted ? 0 : Math.min(dt, 0.1);
     for (const d of this.dmgPool) {
       if (d.life <= 0) continue;
       d.life -= step;
@@ -963,11 +1132,17 @@ export class BattleScene extends BaseScene {
         this.lastSecond = sec;
         this.timerText.setText(formatTime(rem));
         const ot = m.phase === 'overtime';
-        this.timerText.setColor(ot ? '#ffa040' : rem <= 60 ? '#ffd070' : C.text);
-        this.subText.setText(ot ? 'Verlängerung' : rem <= 60 ? 'Doppeltes Mana!' : this.actx ? `${this.actx.opponent.name} · ${this.actx.opponent.elo} ELO` : `Bot: ${m.config.balance.bot[this.difficulty].name}`);
+        this.setTimeState(ot ? 'ot' : rem <= 30 ? 'warn' : 'normal');
+        this.timerText.setColor(ot ? '#ffa040' : rem <= 30 ? '#ff8a7a' : rem <= 60 ? '#ffd070' : C.text);
+        this.subText.setText(ot ? 'Verlängerung' : rem <= 60 ? 'Doppeltes Mana!' : this.actx ? `Arena ${this.actx.map}: ${arenaName(this.actx.map)}` : `Bot: ${m.config.balance.bot[this.difficulty].name}`);
       }
-      this.crownTexts[0].setText(`Du: ${m.players[0].crowns}`);
-      this.crownTexts[1].setText(`Bot: ${m.players[1].crowns}`);
+      if (this.actx) {
+        this.crownTexts[0].setText(String(m.players[0].crowns));
+        this.crownTexts[1].setText(String(m.players[1].crowns));
+      } else {
+        this.crownTexts[0].setText(`Du: ${m.players[0].crowns}`);
+        this.crownTexts[1].setText(`Bot: ${m.players[1].crowns}`);
+      }
     }
   }
 
