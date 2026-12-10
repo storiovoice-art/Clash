@@ -8,6 +8,8 @@ export interface CardView extends Phaser.GameObjects.Container {
   setCard(card: CardDef): void;
   setAffordable(on: boolean): void;
   setHighlight(on: boolean): void;
+  /** Symbol aus- oder einblenden (z. B. wenn die Figur angezeigt wird). */
+  setIconVisible(on: boolean): void;
 }
 
 function hexToInt(hex: string): number {
@@ -73,6 +75,9 @@ export function createCardView(scene: Phaser.Scene, x: number, y: number, w: num
     else icon.setTint(0x888888);
     badge.setAlpha(on ? 1 : 0.5);
     draw();
+  };
+  cont.setIconVisible = (on: boolean) => {
+    icon.setVisible(on);
   };
   cont.setHighlight = (on: boolean) => {
     if (on === highlight) return;

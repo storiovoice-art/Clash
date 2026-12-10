@@ -4,6 +4,7 @@ import type { Entity } from '../../logic/combat';
 import { Match, type MatchEvent } from '../../logic/match';
 import type { Difficulty, ModeId } from '../../logic/types';
 import { createCardView, type CardView } from '../cardView';
+import { FigureLayer } from '../figureLayer';
 import { setPageBackground } from '../menuUi';
 import { keepScreenOn, vibrate } from '../native';
 import { playSound, unlockAudio } from '../sound';
@@ -14,13 +15,6 @@ import type { ResultData } from './ResultScene';
 interface BattleData {
   mode: ModeId;
   difficulty: Difficulty;
-}
-
-interface UnitView {
-  img: Phaser.GameObjects.Image;
-  shadow: Phaser.GameObjects.Image | null;
-  size: number;
-  bump: number;
 }
 
 interface TowerView {
@@ -62,10 +56,9 @@ export class BattleScene extends BaseScene {
   private paused = false;
   private ended = false;
 
-  private unitPool!: ImagePool;
+  private figures!: FigureLayer;
   private fxPool!: ImagePool;
   private projPool!: ImagePool;
-  private views = new Map<number, UnitView>();
   private towerViews = new Map<number, TowerView>();
   private projViews = new Map<number, Phaser.GameObjects.Image>();
   private spellMarkers: { img: Phaser.GameObjects.Image; until: number }[] = [];
@@ -127,7 +120,6 @@ export class BattleScene extends BaseScene {
     this.acc = 0;
     this.paused = false;
     this.ended = false;
-    this.views = new Map();
     this.towerViews = new Map();
     this.projViews = new Map();
     this.spellMarkers = [];
@@ -143,13 +135,27 @@ export class BattleScene extends BaseScene {
     this.ox = Math.round((W - a.width * this.T) / 2);
     this.oy = TOP_BAR + Math.round((PANEL_TOP - TOP_BAR - a.height * this.T) / 2);
 
-    this.unitPool = new ImagePool(this);
     this.fxPool = new ImagePool(this);
     this.projPool = new ImagePool(this);
 
     this.drawArena();
     this.overlay = this.add.graphics().setDepth(50);
     this.bars = this.add.graphics().setDepth(5000);
+    const host = this;
+    this.figures = new FigureLayer(
+      this,
+      {
+        get T() {
+          return host.T;
+        },
+        sx: (x) => this.sx(x),
+        sy: (y) => this.sy(y),
+        bars: this.bars,
+      },
+      this.fx,
+      this.hpAlways,
+      this.match,
+    );
     this.ghost = this.add.image(0, 0, 'icon_skull').setDepth(6000).setAlpha(0.7).setVisible(false);
     this.ghostRing = this.add.graphics().setDepth(5990);
     this.createTowers();
@@ -422,7 +428,7 @@ export class BattleScene extends BaseScene {
     } else {
       const u = this.match.config.units[card.unit!];
       const size = this.unitSize(u.radius, !!u.building);
-      this.ghost.setTexture(`unit_${u.id}_0`).setDisplaySize(size, size);
+      if (!this.figures.applyGhost(this.ghost, u.id, size)) this.ghost.setTexture(`unit_${u.id}_0`).setDisplaySize(size, size);
       this.ghostRing.lineStyle(3, valid ? 0x80ff9a : 0xff5050, 0.9);
       this.ghostRing.strokeCircle(gx, gy, Math.max(size * 0.6, this.T * 0.8));
       if (u.range >= 2) {
@@ -517,7 +523,7 @@ export class BattleScene extends BaseScene {
         if (this.match.result) break;
       }
     }
-    this.render();
+    this.render(delta / 1000);
     if (this.dmgNumbers) this.updateDamageNumbers(delta / 1000);
     if (this.match.result && !this.ended) this.finish();
   }
@@ -540,7 +546,7 @@ export class BattleScene extends BaseScene {
         case 'death': {
           if (ev.kind === 'tower') break;
           playSound('death');
-          this.puff(ev.x, ev.y, ev.team === 0 ? C.player : C.enemy, ev.flying);
+          this.figures.handleEvent(ev);
           break;
         }
         case 'towerDestroyed': {
@@ -587,12 +593,6 @@ export class BattleScene extends BaseScene {
           }
           break;
         }
-        case 'attack':
-          {
-            const v = this.views.get(ev.id);
-            if (v) v.bump = 1;
-          }
-          break;
         case 'overtime':
           this.toast('Verlängerung!\nDer erste zerstörte Turm gewinnt.');
           playSound('wave');
@@ -668,77 +668,24 @@ export class BattleScene extends BaseScene {
 
   // ---------- Darstellung ----------
 
-  private render(): void {
+  private render(realDt: number): void {
     const m = this.match;
-    const alive = new Set<number>();
     this.bars.clear();
 
-    for (const e of m.entities) {
-      if (e.kind === 'tower') {
-        this.renderTower(e);
-        continue;
-      }
-      if (!e.alive) continue;
-      alive.add(e.id);
-      let v = this.views.get(e.id);
-      if (!v) {
-        const img = this.unitPool.get(`unit_${e.defId}_${e.team}`);
-        const size = this.unitSize(e.radius, e.kind === 'building');
-        img.setDisplaySize(size, size);
-        const shadow = e.flying ? this.unitPool.get('fx_circle') : null;
-        if (shadow) shadow.setTint(0x000000).setAlpha(0.3).setDisplaySize(size * 0.8, size * 0.35);
-        v = { img, shadow, size, bump: 0 };
-        this.views.set(e.id, v);
-      }
-      const x = this.sx(e.x);
-      const lift = e.flying ? this.T * 0.6 : 0;
-      const y = this.sy(e.y) - lift;
-      v.img.setPosition(x, y);
-      v.img.setDepth((e.flying ? 3000 : 100) + y);
-      if (v.shadow) v.shadow.setPosition(x, this.sy(e.y) + v.size * 0.2).setDepth(90);
-      let scale = 1;
-      if (v.bump > 0) {
-        scale = 1 + 0.15 * v.bump;
-        v.bump = Math.max(0, v.bump - 0.12);
-      }
-      if (e.deployTimer > 0) {
-        v.img.setAlpha(0.55);
-        scale *= 0.85 + 0.15 * Math.sin(m.time * 12);
-      } else v.img.setAlpha(1);
-      v.img.setDisplaySize(v.size * scale, v.size * scale);
-      if (this.fx !== 'low' && m.time - e.lastHitAt < 0.08) v.img.setTintFill(0xffffff);
-      else v.img.clearTint();
-      // Lebensbalken
-      if (!this.hpAlways && e.hp >= e.maxHp) continue;
-      const bw = Math.max(24, v.size * 0.8);
-      const by = y - v.size / 2 - 7;
-      const frac = Math.max(0, e.hp / e.maxHp);
-      this.bars.fillStyle(0x000000, 0.7);
-      this.bars.fillRect(x - bw / 2 - 1, by - 1, bw + 2, 6);
-      this.bars.fillStyle(e.team === 0 ? 0x5aa8ff : 0xff5a4a, 1);
-      this.bars.fillRect(x - bw / 2, by, bw * frac, 4);
-    }
-    for (const [id, v] of this.views) {
-      if (!alive.has(id)) {
-        this.unitPool.release(v.img);
-        if (v.shadow) this.unitPool.release(v.shadow);
-        this.views.delete(id);
-      }
-    }
+    for (const e of m.entities) if (e.kind === 'tower') this.renderTower(e);
+    this.figures.render(m, realDt);
 
     // Geschosse
     const liveP = new Set<number>();
     for (const p of m.projectiles) {
-      if (!p.alive) continue;
+      if (!p.alive || this.figures.ownsProjectile(p)) continue;
       liveP.add(p.id);
       let img = this.projViews.get(p.id);
       if (!img) {
         let tex = 'proj_tower';
-        if (p.visual === 'babydrache' || p.visual === 'drache') tex = 'proj_fire';
-        else if (p.visual === 'steinkatapult') tex = 'proj_stone';
-        else if (p.visual === 'armbrustschuetzin' || p.visual === 'knochenturm') tex = 'proj_bolt';
+        if (p.visual === 'armbrustschuetzin' || p.visual === 'knochenturm') tex = 'proj_bolt';
         img = this.projPool.get(tex);
-        const s = tex === 'proj_stone' ? this.T * 0.7 : tex === 'proj_fire' ? this.T * (p.visual === 'drache' ? 0.8 : 0.55) : this.T * 0.5;
+        const s = this.T * 0.5;
         img.setDisplaySize(s, s).setDepth(4000);
         if (tex === 'proj_tower') img.setTint(p.team === 0 ? 0x9cd0ff : 0xffb0a0);
         this.projViews.set(p.id, img);

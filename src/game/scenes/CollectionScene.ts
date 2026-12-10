@@ -1,13 +1,54 @@
 import Phaser from 'phaser';
 // Kartensammlung: alle Karten mit ihren Werten (nur ansehen).
+// Einheiten-Karten zeigen ihre animierte Figur; Antippen öffnet die Figuren-Vorschau.
 import { getConfig } from '../../logic/config';
+import type { CardDef } from '../../logic/types';
 import { M } from '../art';
 import { cardStatRows, cardTypeName } from '../cardInfo';
-import { createCardView } from '../cardView';
-import { menuPanel, MenuBase, mtxt, ScrollArea } from '../menuUi';
-import { H, W } from '../ui';
+import { createCardView, type CardView } from '../cardView';
+import { FigurePlayer, type PreviewMode } from '../figurePreview';
+import { FIGURES } from '../figures';
+import { bakeFigure, figureFrameName } from '../figures/bake';
+import { phaseOffset } from '../figures/timing';
+import { menuButton, menuPanel, MenuBase, mtxt, ScrollArea, type MenuButton } from '../menuUi';
+import { loadSave } from '../storage';
+import { H, RENDER_SCALE, W } from '../ui';
+
+/** Figurengröße (px für 100 Figuren-Einheiten) auf der Karte und in der Detailansicht. */
+const CARD_FIG = 78;
+const DETAIL_FIG = 150;
+
+interface Row {
+  card: CardDef;
+  y0: number;
+  y1: number;
+  view: CardView;
+}
+
+interface Detail {
+  root: Phaser.GameObjects.Container;
+  players: FigurePlayer[];
+  stars: Phaser.GameObjects.Image[];
+  starLife: number[];
+  keys: string[];
+  opened: number;
+  buttons: Record<PreviewMode, MenuButton>;
+  info: Phaser.GameObjects.Text;
+  card: CardDef;
+}
+
+function listKey(unitId: string): string {
+  return `figp_${unitId}`;
+}
 
 export class CollectionScene extends MenuBase {
+  private area!: ScrollArea;
+  private rows: Row[] = [];
+  private listPlayers: FigurePlayer[] = [];
+  private bakeQueue: Row[] = [];
+  private detail: Detail | null = null;
+  private low = false;
+
   constructor() {
     super('Collection');
   }
@@ -15,7 +56,13 @@ export class CollectionScene extends MenuBase {
   create(): void {
     this.initMenu();
     const cfg = getConfig();
+    this.low = loadSave().settings.effects === 'low';
+    this.rows = [];
+    this.listPlayers = [];
+    this.bakeQueue = [];
+    this.detail = null;
     const area = new ScrollArea(this, 0, 124, W, H - 124);
+    this.area = area;
     let y = 6;
     const x0 = 30;
     const w = W - 60;
@@ -41,6 +88,9 @@ export class CollectionScene extends MenuBase {
       const bg = menuPanel(this, x0, y, w, h, false, 0.86);
       items.push(bg, view, name, typ, desc, ...statObjs);
       area.add(items);
+      const row = { card, y0: y, y1: y + h, view };
+      this.rows.push(row);
+      if (card.unit && FIGURES[card.unit]) this.bakeQueue.push(row);
       y += h + 16;
     }
     area.setContentHeight(y + 20);
@@ -50,10 +100,182 @@ export class CollectionScene extends MenuBase {
     top.fillGradientStyle(0x050817, 0x050817, 0x050817, 0x050817, 0.92, 0.92, 0, 0);
     top.fillRect(0, 0, W, 124);
     this.header('Kartensammlung');
-    mtxt(this, W / 2, 108, `${cfg.cards.length} Karten`, 16, M.textDim, { bold: false });
+    mtxt(this, W / 2, 108, `${cfg.cards.length} Karten · Antippen für die Figuren-Vorschau`, 16, M.textDim, { bold: false });
+
+    this.events.once('shutdown', () => this.closeDetail());
+
+    // Antippen einer Einheiten-Karte (nicht beim Wischen)
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.detail || this.leaving || !this.area.enabled) return;
+      if (Phaser.Math.Distance.Between(p.downX, p.downY, p.upX, p.upY) > 14 * RENDER_SCALE) return;
+      const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+      if (wp.y < 124) return;
+      const ly = wp.y - this.area.content.y;
+      const row = this.rows.find((r) => ly >= r.y0 && ly <= r.y1);
+      if (row && row.card.unit && FIGURES[row.card.unit]) this.openDetail(row.card);
+    });
+  }
+
+  update(_time: number, delta: number): void {
+    const dt = Math.min(0.1, delta / 1000);
+    // Figuren der Karten nach und nach vorzeichnen (eine pro Bild, damit nichts ruckelt)
+    const next = this.bakeQueue.shift();
+    if (next) this.addCardFigures(next);
+    if (!this.detail) for (const p of this.listPlayers) p.update(dt);
+    else this.updateDetail(dt);
+  }
+
+  private addCardFigures(row: Row): void {
+    const cfg = getConfig();
+    const unitId = row.card.unit!;
+    const def = FIGURES[unitId];
+    const unit = cfg.units[unitId];
+    const key = listKey(unitId);
+    // Vorderansicht in Spielerfarbe, nur Stehen
+    bakeFigure(this, def, { key, team: 0, view: 'front', cellPx: Math.ceil(CARD_FIG * def.cell * RENDER_SCALE), anims: ['idle'] });
+    if (!this.textures.exists(key)) return;
+    const count = Math.max(1, Math.min(3, row.card.count ?? 1));
+    // Aufstellung: hinten zuerst
+    const spots: [number, number, number][] =
+      count === 1 ? [[0, 6, 1]] : count === 2 ? [[-22, 2, 0.78], [22, 10, 0.78]] : [[0, -10, 0.64], [-26, 12, 0.64], [26, 14, 0.64]];
+    const fhd = cfg.balance.match.firstHitDelayFactor;
+    spots.forEach(([dx, dy, s], i) => {
+      const img = this.add.image(dx, -148 * 0.06 + dy, key, figureFrameName('idle', 0));
+      img.setScale((CARD_FIG * s * def.cell) / img.frame.width);
+      row.view.addAt(img, 2 + i);
+      this.listPlayers.push(new FigurePlayer(img, def, unit, fhd, phaseOffset(i * 31 + unitId.length), this.low));
+    });
+    row.view.setIconVisible(false);
+  }
+
+  // ---------- Figuren-Vorschau ----------
+
+  private openDetail(card: CardDef): void {
+    const cfg = getConfig();
+    const unitId = card.unit!;
+    const def = FIGURES[unitId];
+    const unit = cfg.units[unitId];
+    const fhd = cfg.balance.match.firstHitDelayFactor;
+    this.area.enabled = false;
+
+    const root = this.add.container(0, 0).setDepth(9000);
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x02030a, 0.78).setInteractive();
+    shade.on('pointerup', () => {
+      if (this.detail && performance.now() - this.detail.opened > 250) this.closeDetail();
+    });
+    const px = 40;
+    const py = 170;
+    const pw = W - 80;
+    const ph = 800;
+    const panel = menuPanel(this, px, py, pw, ph, true, 0.97);
+    const block = this.add.zone(px + pw / 2, py + ph / 2, pw, ph).setInteractive();
+    root.add([shade, panel, block]);
+    root.add(mtxt(this, W / 2, py + 56, card.name, 34, M.goldLight, { title: true }));
+    root.add(mtxt(this, W / 2, py + 98, 'Figuren-Vorschau', 18, M.textDim, { bold: false }));
+
+    const groundY = py + 330;
+    const players: FigurePlayer[] = [];
+    const stars: Phaser.GameObjects.Image[] = [];
+    const keys: string[] = [];
+    const cellPx = Math.ceil(DETAIL_FIG * def.cell * 1.15);
+    const sides: { team: 0 | 1; view: 'front' | 'back'; x: number; label: string; color: string; flip: boolean }[] = [
+      { team: 0, view: 'back', x: W / 2 - 150, label: 'Du (blau)', color: '#9cc8ff', flip: false },
+      { team: 1, view: 'front', x: W / 2 + 150, label: 'Gegner (rot)', color: '#ffb0a6', flip: true },
+    ];
+    for (const s of sides) {
+      const key = `figd_${unitId}_${s.team}`;
+      bakeFigure(this, def, { key, team: s.team, view: s.view, cellPx });
+      keys.push(key);
+      const lift = unit.flying ? DETAIL_FIG * 0.35 : 0;
+      const base = this.add.image(s.x, groundY + DETAIL_FIG * (unit.flying ? 0.22 : 0.36) + lift, `fig_base_${s.team}`);
+      base.setDisplaySize(DETAIL_FIG * (unit.flying ? 0.85 : 1.05), DETAIL_FIG * (unit.flying ? 0.38 : 0.48));
+      const img = this.add.image(s.x, groundY, key, figureFrameName('idle', 0));
+      img.setScale((DETAIL_FIG * def.cell) / img.frame.width).setFlipX(s.flip);
+      const star = this.add.image(0, 0, 'fx_star').setVisible(false).setTint(0xfff2c0).setBlendMode(Phaser.BlendModes.ADD);
+      root.add([base, img, star]);
+      root.add(mtxt(this, s.x, groundY + DETAIL_FIG * 0.75 + lift, s.label, 22, s.color));
+      players.push(new FigurePlayer(img, def, unit, fhd, s.team * 0.37, this.low));
+      stars.push(star);
+    }
+
+    const labels: [PreviewMode, string][] = [
+      ['idle', 'Stehen'],
+      ['walk', 'Laufen'],
+      ['attack', 'Angriff'],
+      ['death', 'Tod'],
+    ];
+    const bw = 138;
+    const gap = 14;
+    const bx0 = W / 2 - (labels.length * bw + (labels.length - 1) * gap) / 2 + bw / 2;
+    const buttons = {} as Record<PreviewMode, MenuButton>;
+    labels.forEach(([mode, label], i) => {
+      const b = menuButton(this, bx0 + i * (bw + gap), py + 560, bw, 72, label, () => this.setDetailMode(mode), { size: 22 });
+      if (mode === 'walk' && !def.anims.walk) b.setEnabled(false);
+      buttons[mode] = b;
+      root.add(b);
+    });
+    const info = mtxt(this, W / 2, py + 648, '', 18, M.textDim, { bold: false, wrap: pw - 60 });
+    root.add(info);
+    root.add(menuButton(this, W / 2, py + ph - 70, 260, 76, 'Schließen', () => this.closeDetail(), { size: 24 }));
+
+    this.detail = { root, players, stars, starLife: [0, 0], keys, opened: performance.now(), buttons, info, card };
+    this.setDetailMode('idle');
+    root.setAlpha(0);
+    this.tweens.add({ targets: root, alpha: 1, duration: 160 });
+  }
+
+  private setDetailMode(mode: PreviewMode): void {
+    const d = this.detail;
+    if (!d) return;
+    const unit = getConfig().units[d.card.unit!];
+    for (const p of d.players) p.setMode(mode);
+    for (const [m, b] of Object.entries(d.buttons) as [PreviewMode, MenuButton][]) b.setStyle(m === mode ? 'primary' : 'secondary');
+    const sec = (v: number) => `${v.toLocaleString('de-DE')} s`;
+    const text: Record<PreviewMode, string> = {
+      idle: 'Ruhehaltung, wie auf dem Spielfeld.',
+      walk: `Lauftempo wie im Spiel (${unit.speed.toLocaleString('de-DE')} Felder pro Sekunde).`,
+      attack: `Ein Angriff alle ${sec(unit.attackSpeed)}. Das Aufblitzen zeigt den Moment des Schadens.`,
+      death: 'Todesanimation (wird wiederholt).',
+    };
+    d.info.setText(text[mode]);
+  }
+
+  private updateDetail(dt: number): void {
+    const d = this.detail!;
+    d.players.forEach((p, i) => {
+      const impact = p.update(dt);
+      const star = d.stars[i];
+      if (impact) {
+        // Trefferpunkt vor der Figur (bei Fernkampf am Maul/an der Waffe)
+        const m = p.def.muzzle ?? [46, -10];
+        const dir = p.img.flipX ? -1 : 1;
+        const k = DETAIL_FIG / 100;
+        star.setPosition(p.img.x + m[0] * k * dir, p.img.y + m[1] * k).setDisplaySize(DETAIL_FIG * 0.4, DETAIL_FIG * 0.4).setVisible(true).setAlpha(1);
+        d.starLife[i] = 0.18;
+      } else if (d.starLife[i] > 0) {
+        d.starLife[i] -= dt;
+        star.setAlpha(Math.max(0, d.starLife[i] / 0.18));
+        if (d.starLife[i] <= 0) star.setVisible(false);
+      }
+    });
+  }
+
+  private closeDetail(): void {
+    const d = this.detail;
+    if (!d) return;
+    this.detail = null;
+    if (d.root.active) d.root.destroy();
+    // Große Vorschau-Bilder wieder freigeben
+    for (const k of d.keys) if (this.textures.exists(k)) this.textures.remove(k);
+    if (this.scene.isActive()) {
+      this.time.delayedCall(50, () => {
+        if (!this.detail) this.area.enabled = true;
+      });
+    }
   }
 
   onBack(): void {
+    if (this.detail) return this.closeDetail();
     this.go('Menu');
   }
 }
