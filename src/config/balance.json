@@ -1,0 +1,168 @@
+{
+  "_info": "Zentrale Spielwerte. Längen in Feldern (Arena 18 x 30), Zeiten in Sekunden. Positionen gelten für die Spielerseite (unten), der Gegner wird gespiegelt.",
+  "arena": {
+    "width": 18,
+    "height": 30,
+    "riverTop": 14,
+    "riverBottom": 16,
+    "bridges": [
+      { "x": 3.5, "halfWidth": 1.1 },
+      { "x": 14.5, "halfWidth": 1.1 }
+    ],
+    "placementMargin": 0.5
+  },
+  "towers": {
+    "guard": {
+      "name": "Wachturm",
+      "hp": 2400,
+      "damage": 85,
+      "attackSpeed": 0.8,
+      "range": 7.0,
+      "radius": 1.1,
+      "projectileSpeed": 14,
+      "positions": [
+        { "x": 3.5, "y": 24.0 },
+        { "x": 14.5, "y": 24.0 }
+      ]
+    },
+    "throne": {
+      "name": "Thronturm",
+      "hp": 3800,
+      "damage": 100,
+      "attackSpeed": 1.0,
+      "range": 7.0,
+      "radius": 1.5,
+      "projectileSpeed": 14,
+      "position": { "x": 9, "y": 27.3 },
+      "activatesWhenDamaged": true
+    }
+  },
+  "mana": {
+    "max": 10,
+    "start": 5,
+    "regenPerSecond": 0.4,
+    "lastMinuteMultiplier": 2,
+    "overtimeMultiplier": 2
+  },
+  "match": {
+    "durationSeconds": 180,
+    "overtimeSeconds": 60,
+    "lastMinuteSeconds": 60,
+    "maxUnits": 60,
+    "deployDelay": 1.0,
+    "handSize": 4,
+    "deckSize": 8,
+    "retargetInterval": 0.25,
+    "firstHitDelayFactor": 0.35
+  },
+  "defaultDeck": [
+    "skelett",
+    "skelettarmee",
+    "ritter",
+    "babydrache",
+    "drache",
+    "steinkatapult",
+    "schleimgolem",
+    "flammentopf"
+  ],
+  "botDecks": [
+    ["skelett", "skelettarmee", "ritter", "babydrache", "drache", "steinkatapult", "schleimgolem", "flammentopf"],
+    ["skelett", "ritter", "babydrache", "armbrustschuetzin", "knochenturm", "schleimgolem", "flammentopf", "skelettarmee"],
+    ["skelett", "ritter", "armbrustschuetzin", "drache", "steinkatapult", "knochenturm", "flammentopf", "babydrache"]
+  ],
+  "bot": {
+    "easy": {
+      "name": "Einfach",
+      "thinkInterval": 1.6,
+      "reactionTime": 2.5,
+      "startDelay": 12,
+      "mistakeChance": 0.35,
+      "ignoreThreatChance": 0.35,
+      "placementNoise": 2.0,
+      "attackManaThreshold": 6,
+      "useLeadPrediction": false,
+      "trackOpponentMana": false,
+      "supportPushes": false
+    },
+    "medium": {
+      "name": "Mittel",
+      "thinkInterval": 0.8,
+      "reactionTime": 1.0,
+      "startDelay": 8,
+      "mistakeChance": 0.1,
+      "ignoreThreatChance": 0.05,
+      "placementNoise": 0.8,
+      "attackManaThreshold": 8,
+      "useLeadPrediction": true,
+      "trackOpponentMana": false,
+      "supportPushes": true
+    },
+    "hard": {
+      "name": "Schwer",
+      "thinkInterval": 0.4,
+      "reactionTime": 0.35,
+      "startDelay": 6,
+      "mistakeChance": 0.0,
+      "ignoreThreatChance": 0.0,
+      "placementNoise": 0.2,
+      "attackManaThreshold": 9,
+      "useLeadPrediction": true,
+      "trackOpponentMana": true,
+      "supportPushes": true
+    }
+  },
+  "modes": {
+    "duel": {
+      "name": "Duell",
+      "description": "Das klassische Match gegen den Bot. 3 Minuten, danach Verlängerung.",
+      "manaMultiplier": 1,
+      "timed": true,
+      "botActive": true,
+      "randomDecks": false
+    },
+    "doubleMana": {
+      "name": "Doppel-Mana",
+      "description": "Wie ein Duell, aber das Mana lädt doppelt so schnell. Schnelles, wildes Spiel!",
+      "manaMultiplier": 2,
+      "timed": true,
+      "botActive": true,
+      "randomDecks": false
+    },
+    "randomDeck": {
+      "name": "Zufalls-Deck",
+      "description": "Du und der Bot bekommt je 8 zufällige Karten. Improvisieren ist gefragt.",
+      "manaMultiplier": 1,
+      "timed": true,
+      "botActive": true,
+      "randomDecks": true
+    },
+    "survival": {
+      "name": "Überlebens-Wellen",
+      "description": "Immer stärkere Gegnerwellen greifen an, bis dein Thronturm fällt. Wie viele Wellen hältst du durch?",
+      "manaMultiplier": 1.2,
+      "timed": false,
+      "botActive": false,
+      "randomDecks": false
+    },
+    "practice": {
+      "name": "Übungsmodus",
+      "description": "Kein Zeitlimit, kein Angriff vom Bot und schnelles Mana. Probiere deine Karten in Ruhe aus.",
+      "manaMultiplier": 3,
+      "timed": false,
+      "botActive": false,
+      "randomDecks": false
+    }
+  },
+  "survival": {
+    "firstWaveDelay": 8,
+    "breakBetweenWaves": 6,
+    "maxWaveDuration": 40,
+    "budgetBase": 4,
+    "budgetPerWave": 2,
+    "hpScalePerWave": 0.08,
+    "damageScalePerWave": 0.04,
+    "unitPool": ["skelett", "skelettarmee", "ritter", "babydrache", "armbrustschuetzin", "steinkatapult", "drache", "schleimgolem"],
+    "bossEvery": 5,
+    "bossCard": "schleimgolem"
+  }
+}

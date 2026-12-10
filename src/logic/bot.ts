@@ -1,0 +1,407 @@
+// Bot-Gegner. Sieht nur öffentliche Informationen: Einheiten und Türme auf dem Feld,
+// eigene Hand und eigenes Mana sowie die Karten, die der Gegner sichtbar ausspielt.
+// Er bekommt kein Extra-Mana und kennt weder Hand noch Mana des Spielers.
+import type { Entity } from './combat';
+import { dps } from './combat';
+import type { Match, MatchEvent } from './match';
+import { Rng } from './rng';
+import type { BotProfile, CardDef, Difficulty, Team, Vec } from './types';
+
+interface LaneThreat {
+  lane: 0 | 1;
+  units: Entity[];
+  value: number;
+  airValue: number;
+  swarm: number;
+  tankHp: number;
+  buildingTargeters: boolean;
+  front: Vec | null; // am weitesten vorgedrungene Einheit (lokale Koordinaten)
+  centroid: Vec | null; // lokale Koordinaten
+  avgSpeed: number;
+}
+
+export class Bot {
+  readonly profile: BotProfile;
+  private rng: Rng;
+  private thinkTimer = 0.5;
+  private threatSeen: [number | null, number | null] = [null, null];
+  private ignoring: [boolean, boolean] = [false, false];
+  private push: { lane: 0 | 1; until: number } | null = null;
+  /** Schätzung des gegnerischen Manas aus sichtbaren Ausspielungen (nur Schwer). */
+  oppManaEstimate: number;
+  private lastDefendLane: 0 | 1 | null = null;
+  playsMade = 0;
+
+  constructor(
+    private match: Match,
+    readonly team: Team,
+    readonly difficulty: Difficulty,
+    seed?: number,
+  ) {
+    this.profile = match.config.balance.bot[difficulty];
+    this.rng = new Rng(seed ?? Math.floor(Math.random() * 1e9));
+    this.oppManaEstimate = match.config.balance.mana.start;
+  }
+
+  private get opp(): Team {
+    return (1 - this.team) as Team;
+  }
+
+  private get mana(): number {
+    return this.match.players[this.team].mana.value;
+  }
+
+  /** Öffentliche Ereignisse auswerten (gesehene Ausspielungen des Gegners). */
+  onEvents(events: MatchEvent[]): void {
+    for (const ev of events) {
+      if (ev.type === 'cardPlayed' && ev.team === this.opp) {
+        this.oppManaEstimate = Math.max(0, this.oppManaEstimate - ev.cost);
+      }
+    }
+  }
+
+  update(dt: number): void {
+    const m = this.match;
+    if (m.result) return;
+    const b = m.config.balance;
+    this.oppManaEstimate = Math.min(b.mana.max, this.oppManaEstimate + dt * b.mana.regenPerSecond * m.currentManaMultiplier);
+    this.thinkTimer -= dt;
+    if (this.thinkTimer > 0) return;
+    this.thinkTimer = this.profile.thinkInterval * this.rng.range(0.8, 1.2);
+    if (m.time < this.profile.startDelay && this.mana < b.mana.max - 0.5) return;
+    this.think();
+  }
+
+  // ---------- Koordinaten ----------
+
+  private local(p: Vec): Vec {
+    return this.match.arena.toLocal(p, this.team);
+  }
+
+  private global(p: Vec): Vec {
+    return this.match.arena.fromLocal(p, this.team);
+  }
+
+  private laneX(lane: 0 | 1): number {
+    return this.match.arena.bridges[lane]?.x ?? (lane === 0 ? 3.5 : 14.5);
+  }
+
+  // ---------- Bewertung ----------
+
+  private unitValue(e: Entity): number {
+    const card = this.match.config.cards.find((c) => c.unit === e.defId);
+    const base = card ? card.cost / (card.count ?? 1) : 1;
+    return base * (0.4 + 0.6 * (e.hp / e.maxHp));
+  }
+
+  analyzeThreats(): [LaneThreat, LaneThreat] {
+    const arena = this.match.arena;
+    const mk = (lane: 0 | 1): LaneThreat => ({ lane, units: [], value: 0, airValue: 0, swarm: 0, tankHp: 0, buildingTargeters: false, front: null, centroid: null, avgSpeed: 0 });
+    const out: [LaneThreat, LaneThreat] = [mk(0), mk(1)];
+    for (const e of this.match.entities) {
+      if (!e.alive || e.team === this.team || e.kind === 'tower') continue;
+      const lp = this.local(e);
+      // Bedrohung: Gegner kurz vor dem Fluss oder bereits auf unserer Seite
+      if (lp.y < arena.riverTop - 3.5) continue;
+      const t = out[arena.laneOf(e.x)];
+      t.units.push(e);
+      const v = this.unitValue(e);
+      t.value += v;
+      if (e.flying) t.airValue += v;
+      if (e.maxHp < 400 && e.kind === 'unit') t.swarm++;
+      if (e.maxHp > t.tankHp) t.tankHp = e.maxHp;
+      if (e.targets === 'buildings') t.buildingTargeters = true;
+      if (!t.front || lp.y > t.front.y) t.front = lp;
+    }
+    for (const t of out) {
+      if (!t.units.length) continue;
+      let sx = 0;
+      let sy = 0;
+      let ss = 0;
+      for (const u of t.units) {
+        const lp = this.local(u);
+        sx += lp.x;
+        sy += lp.y;
+        ss += u.speed;
+      }
+      t.centroid = { x: sx / t.units.length, y: sy / t.units.length };
+      t.avgSpeed = ss / t.units.length;
+    }
+    return out;
+  }
+
+  private affordable(): { card: CardDef; index: number }[] {
+    const p = this.match.players[this.team];
+    return p.deck.hand
+      .map((id, index) => ({ card: this.match.card(id), index }))
+      .filter((x) => p.mana.canAfford(x.card.cost));
+  }
+
+  /** Wie gut kontert eine Karte die Bedrohung? */
+  scoreDefense(card: CardDef, t: LaneThreat): number {
+    const cfg = this.match.config;
+    if (card.type === 'spell') {
+      const sp = card.spell!;
+      if (!t.centroid) return -99;
+      let val = 0;
+      for (const u of t.units) {
+        const lp = this.local(u);
+        if (Math.hypot(lp.x - t.centroid.x, lp.y - t.centroid.y) <= sp.radius + 0.3 && u.hp <= sp.damage * 1.3) val += this.unitValue(u);
+      }
+      if (val < card.cost * 0.9) return -99;
+      return val - card.cost * 0.5 + 1;
+    }
+    const u = cfg.units[card.unit!];
+    const count = card.count ?? 1;
+    let s = 0;
+    const hitsAir = u.targets === 'all';
+    if (u.targets === 'buildings') s -= 6;
+    if (t.airValue > 0 && !hitsAir) s -= t.airValue >= t.value * 0.6 ? 8 : 2;
+    s += (dps(u.damage, u.attackSpeed) * count) / 60 + (u.hp * count) / 900;
+    if (t.swarm >= 4) {
+      if (u.splashRadius > 0) s += 4;
+      if (count >= 3 && u.hp < 400) s -= 3;
+    }
+    if (t.tankHp >= 1500) {
+      if (count >= 3 && t.airValue === 0) s += 4;
+      if (u.damage >= 150) s += 2;
+    }
+    if (card.type === 'building' && t.buildingTargeters) s += 4;
+    const over = card.cost - (t.value + 2);
+    if (over > 0) s -= over * 1.2;
+    return s;
+  }
+
+  // ---------- Entscheidungen ----------
+
+  private think(): void {
+    const m = this.match;
+    const max = m.config.balance.mana.max;
+    const threats = this.analyzeThreats();
+    for (const t of threats) {
+      if (t.value <= 0.2) {
+        if (this.threatSeen[t.lane] !== null && this.lastDefendLane === t.lane && this.profile.supportPushes) this.considerCounterPush(t.lane);
+        this.threatSeen[t.lane] = null;
+        this.ignoring[t.lane] = false;
+      } else if (this.threatSeen[t.lane] === null) {
+        this.threatSeen[t.lane] = m.time;
+        this.ignoring[t.lane] = this.rng.chance(this.profile.ignoreThreatChance);
+      }
+    }
+
+    // 1. Verteidigen
+    const sorted = [...threats].sort((a, b) => b.value - a.value);
+    for (const t of sorted) {
+      const seen = this.threatSeen[t.lane];
+      if (t.value <= 0.2 || seen === null) continue;
+      if (this.ignoring[t.lane] && (t.front?.y ?? 0) < 22) continue;
+      if (m.time - seen < this.profile.reactionTime) continue;
+      if (this.defend(t)) return;
+    }
+
+    // 2. Zauber-Gelegenheiten
+    if (this.difficulty !== 'easy' && this.trySpell()) return;
+
+    // 3. Angreifen / Mana nicht verschwenden
+    const threatTotal = threats[0].value + threats[1].value;
+    let threshold = this.profile.attackManaThreshold;
+    if (this.profile.trackOpponentMana && this.oppManaEstimate <= 3) threshold = Math.min(threshold, 6);
+    if (threatTotal < 1 && (this.mana >= threshold || this.mana >= max - 0.3)) {
+      if (this.attack()) return;
+    }
+    if (threatTotal < 1 && this.mana >= max - 0.3 && this.playFiller()) return;
+
+    // 4. Angriff unterstützen
+    if (this.push && this.profile.supportPushes && m.time < this.push.until) this.support();
+  }
+
+  private noisy(p: Vec): Vec {
+    const n = this.profile.placementNoise;
+    return { x: p.x + this.rng.range(-n, n), y: p.y + this.rng.range(-n * 0.6, n * 0.6) };
+  }
+
+  private playLocal(index: number, card: CardDef, lp: Vec): boolean {
+    const m = this.match;
+    const g = m.arena.clampPlacement(this.team, card, this.global(this.noisy(lp)));
+    const res = m.playCard(this.team, index, g.x, g.y);
+    if (res.ok) this.playsMade++;
+    return res.ok;
+  }
+
+  private defend(t: LaneThreat): boolean {
+    const options = this.affordable();
+    if (!options.length) return false;
+    const urgent = (t.front?.y ?? 0) >= 20;
+    let choice: { card: CardDef; index: number } | null = null;
+    if (this.rng.chance(this.profile.mistakeChance)) {
+      choice = this.rng.pick(options);
+    } else {
+      let best = -Infinity;
+      for (const o of options) {
+        const s = this.scoreDefense(o.card, t);
+        if (s > best) {
+          best = s;
+          choice = o;
+        }
+      }
+      // Lieber auf eine gute Karte sparen, außer es brennt.
+      if (best < 1 && !urgent) return false;
+      if (best < -50) return false;
+    }
+    if (!choice) return false;
+    const lp = this.defensePosition(choice.card, t);
+    const ok = this.playLocal(choice.index, choice.card, lp);
+    if (ok) this.lastDefendLane = t.lane;
+    return ok;
+  }
+
+  defensePosition(card: CardDef, t: LaneThreat): Vec {
+    const a = this.match.arena;
+    const laneX = this.laneX(t.lane);
+    const toCenter = t.lane === 0 ? 1 : -1;
+    const front = t.front ?? { x: laneX, y: a.riverBottom + 2 };
+    if (card.type === 'spell') {
+      const c = t.centroid ?? front;
+      const lead = this.profile.useLeadPrediction ? t.avgSpeed * (card.spell!.delay + 0.1) * 0.8 : 0;
+      return { x: c.x, y: c.y + lead };
+    }
+    if (card.type === 'building') {
+      return { x: a.width / 2 - toCenter * 2.5, y: a.riverBottom + 5 };
+    }
+    const u = this.match.config.units[card.unit!];
+    if (u.range >= 2.5) {
+      // Fernkämpfer hinter den Turm
+      return { x: laneX + toCenter * 1.8, y: a.height - 4 };
+    }
+    if (this.profile.useLeadPrediction) {
+      // Gegner zur Mitte ziehen, damit beide Türme helfen
+      const y = Math.min(a.height - 6, Math.max(a.riverBottom + 2, front.y + 2.5));
+      return { x: laneX + toCenter * 3.5, y };
+    }
+    return { x: front.x, y: Math.min(a.height - 5, Math.max(a.riverBottom + 1, front.y + 2)) };
+  }
+
+  private trySpell(): boolean {
+    const m = this.match;
+    const options = this.affordable().filter((o) => o.card.type === 'spell');
+    if (!options.length) return false;
+    for (const o of options) {
+      const sp = o.card.spell!;
+      // Turm erledigen, wenn der Zauber reicht
+      for (const tw of m.entities) {
+        if (tw.team === this.team || tw.kind !== 'tower' || !tw.alive) continue;
+        if (tw.hp <= sp.damage * sp.towerDamageFactor) {
+          return this.playLocal(o.index, o.card, this.local(tw));
+        }
+      }
+      // Lohnende Gruppe treffen
+      let bestVal = 0;
+      let bestPos: Vec | null = null;
+      const enemies = m.entities.filter((e) => e.alive && e.team !== this.team && e.kind === 'unit');
+      for (const c of enemies) {
+        let val = 0;
+        for (const e of enemies) {
+          if (Math.hypot(e.x - c.x, e.y - c.y) <= sp.radius && e.hp <= sp.damage * 1.3) val += this.unitValue(e);
+        }
+        if (val > bestVal) {
+          bestVal = val;
+          bestPos = this.local(c);
+        }
+      }
+      const need = o.card.cost + (this.difficulty === 'hard' ? 1 : 2);
+      if (bestPos && bestVal >= need) return this.playLocal(o.index, o.card, bestPos);
+    }
+    return false;
+  }
+
+  private chooseAttackLane(): 0 | 1 {
+    if (this.difficulty === 'easy') return this.rng.int(2) as 0 | 1;
+    const towers = this.match.entities.filter((e) => e.kind === 'tower' && e.team === this.opp && e.towerRole === 'guard');
+    const hpOf = (lane: 0 | 1) => {
+      const t = towers.find((x) => x.lane === lane);
+      return t && t.alive ? t.hp : -1; // gefallener Turm: Weg zum Thron ist frei
+    };
+    const h0 = hpOf(0);
+    const h1 = hpOf(1);
+    if (Math.abs(h0 - h1) < 200) return this.rng.int(2) as 0 | 1;
+    return h0 < h1 ? 0 : 1;
+  }
+
+  private attack(): boolean {
+    const a = this.match.arena;
+    const options = this.affordable().filter((o) => o.card.type === 'troop');
+    if (!options.length) return false;
+    const lane = this.chooseAttackLane();
+    const laneX = this.laneX(lane);
+    const units = this.match.config.units;
+    // Tank zuerst, hinten platziert, damit Mana für Unterstützung nachlädt
+    const tanks = options.filter((o) => units[o.card.unit!].hp * (o.card.count ?? 1) >= 1400 && !units[o.card.unit!].flying);
+    let pick = tanks.sort((x, y) => units[y.card.unit!].hp - units[x.card.unit!].hp)[0];
+    let lp: Vec;
+    if (pick) {
+      lp = { x: laneX, y: a.height - 3 };
+    } else {
+      pick = options.sort((x, y) => y.card.cost - x.card.cost)[0];
+      const u = units[pick.card.unit!];
+      lp = u.range >= 6 ? { x: laneX + (lane === 0 ? 1 : -1), y: a.height - 4 } : { x: laneX, y: a.riverBottom + 1 };
+    }
+    if (this.difficulty === 'easy' && this.rng.chance(this.profile.mistakeChance)) {
+      pick = this.rng.pick(options);
+      lp = { x: this.rng.range(1, a.width - 1), y: this.rng.range(a.riverBottom + 1, a.height - 1) };
+    }
+    const ok = this.playLocal(pick.index, pick.card, lp);
+    if (ok) this.push = { lane, until: this.match.time + 14 };
+    return ok;
+  }
+
+  private considerCounterPush(lane: 0 | 1): void {
+    const value = this.match.entities
+      .filter((e) => e.alive && e.team === this.team && e.kind === 'unit' && this.match.arena.laneOf(e.x) === lane)
+      .reduce((s, e) => s + this.unitValue(e), 0);
+    if (value >= 2.5) this.push = { lane, until: this.match.time + 10 };
+  }
+
+  private support(): boolean {
+    const m = this.match;
+    const a = m.arena;
+    const push = this.push!;
+    const reserve = this.profile.trackOpponentMana && this.oppManaEstimate >= 7 ? 3 : 0;
+    const own = m.entities.filter((e) => e.alive && e.team === this.team && e.kind === 'unit' && a.laneOf(e.x) === push.lane);
+    if (!own.length) return false;
+    let leader = own[0];
+    for (const e of own) if (this.local(e).y < this.local(leader).y) leader = e;
+    const lead = this.local(leader);
+    const options = this.affordable().filter((o) => o.card.type === 'troop' && o.card.cost <= this.mana - reserve);
+    if (!options.length) return false;
+    const units = m.config.units;
+    // Unterstützer: Fernkampf, Flieger, Flächenschaden, Schwärme
+    const scored = options
+      .map((o) => {
+        const u = units[o.card.unit!];
+        let s = 0;
+        if (u.range >= 2) s += 3;
+        if (u.flying) s += 2;
+        if (u.splashRadius > 0) s += 2;
+        if ((o.card.count ?? 1) >= 3) s += 1;
+        if (u.targets === 'buildings') s -= 4;
+        return { o, s };
+      })
+      .sort((x, y) => y.s - x.s);
+    const best = scored[0];
+    if (best.s < 2) return false;
+    const y = lead.y < a.riverBottom ? a.riverBottom + 1 : Math.min(a.height - 2, lead.y + 2.5);
+    const ok = this.playLocal(best.o.index, best.o.card, { x: this.laneX(push.lane), y });
+    return ok;
+  }
+
+  /** Mana ist voll: irgendetwas Sinnvolles hinten ausspielen. */
+  private playFiller(): boolean {
+    const a = this.match.arena;
+    const options = this.affordable().filter((o) => o.card.type !== 'spell');
+    if (!options.length) return false;
+    const pick = options.sort((x, y) => x.card.cost - y.card.cost)[0];
+    const lane = this.rng.int(2) as 0 | 1;
+    const lp = pick.card.type === 'building' ? { x: a.width / 2, y: a.riverBottom + 5 } : { x: this.laneX(lane), y: a.height - 3 };
+    return this.playLocal(pick.index, pick.card, lp);
+  }
+}

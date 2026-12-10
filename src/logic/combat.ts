@@ -1,0 +1,159 @@
+// Kampfberechnung: Entitäten, Zielwahl und Schaden. Reine Funktionen ohne Darstellung.
+import type { TargetType, Team, Vec } from './types';
+
+export type EntityKind = 'unit' | 'building' | 'tower';
+export type TowerRole = 'guard' | 'throne';
+
+export interface Entity {
+  id: number;
+  team: Team;
+  kind: EntityKind;
+  defId: string; // Einheiten-id oder 'guard'/'throne'
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  attackSpeed: number;
+  range: number;
+  speed: number;
+  targets: TargetType;
+  flying: boolean;
+  splashRadius: number;
+  projectileSpeed: number;
+  sightRange: number;
+  mass: number;
+  alive: boolean;
+  cooldown: number;
+  targetId: number | null;
+  /** true, wenn das aktuelle Ziel nur das Standard-Gebäudeziel ist (nichts in Sicht). */
+  defaultTarget: boolean;
+  retargetTimer: number;
+  deployTimer: number;
+  attacking: boolean;
+  lane: 0 | 1;
+  towerRole?: TowerRole;
+  active: boolean; // Thronturm schießt erst nach Aktivierung
+  lifetime: number; // Gebäude: Restlaufzeit, sonst Infinity
+  decayPerSecond: number;
+  deathSpawn?: { unit: string; count: number } | null;
+  waveId?: number;
+  hpScale?: number;
+  dmgScale?: number;
+  facing: number; // -1 links, 1 rechts (nur Darstellung)
+  lastHitAt: number;
+}
+
+export interface Projectile {
+  id: number;
+  team: Team;
+  sourceId: number;
+  targetId: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  speed: number;
+  damage: number;
+  splashRadius: number;
+  targets: TargetType;
+  alive: boolean;
+  visual: string; // defId des Schützen, damit die Darstellung passende Geschosse zeichnet
+}
+
+export function isStructure(e: Entity): boolean {
+  return e.kind === 'tower' || e.kind === 'building';
+}
+
+/** Darf ein Angreifer mit diesem Zieltyp das Ziel angreifen? */
+export function canTarget(targets: TargetType, target: Entity): boolean {
+  if (!target.alive) return false;
+  switch (targets) {
+    case 'buildings':
+      return isStructure(target);
+    case 'ground':
+      return !target.flying;
+    case 'all':
+      return true;
+  }
+}
+
+/** Abstand Rand zu Rand. */
+export function edgeDistance(a: Entity, b: Entity): number {
+  return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
+}
+
+export function inAttackRange(attacker: Entity, target: Entity): boolean {
+  return edgeDistance(attacker, target) <= attacker.range + 1e-6;
+}
+
+/**
+ * Wählt das nächste angreifbare Ziel innerhalb der Sichtweite.
+ * Gibt null zurück, wenn nichts in Sicht ist.
+ */
+export function findNearestTarget(attacker: Entity, candidates: Entity[], maxDistance: number): Entity | null {
+  let best: Entity | null = null;
+  let bestD = Infinity;
+  for (const c of candidates) {
+    if (c.team === attacker.team || !c.alive) continue;
+    if (!canTarget(attacker.targets, c)) continue;
+    const d = edgeDistance(attacker, c);
+    if (d > maxDistance) continue;
+    if (d < bestD - 1e-9 || (Math.abs(d - bestD) < 1e-9 && best && c.id < best.id)) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * Standard-Ziel wenn nichts in Sicht: der gegnerische Wachturm der eigenen Bahn,
+ * sonst der nächste noch stehende Turm (am Ende der Thronturm).
+ */
+export function defaultStructureTarget(attacker: Entity, all: Entity[], lane: 0 | 1): Entity | null {
+  let laneGuard: Entity | null = null;
+  let nearest: Entity | null = null;
+  let nearestD = Infinity;
+  for (const e of all) {
+    if (e.team === attacker.team || !e.alive || e.kind !== 'tower') continue;
+    if (e.towerRole === 'guard' && e.lane === lane) laneGuard = e;
+    const d = Math.hypot(attacker.x - e.x, attacker.y - e.y);
+    if (d < nearestD) {
+      nearestD = d;
+      nearest = e;
+    }
+  }
+  if (laneGuard) return laneGuard;
+  // Wachturm der Bahn ist gefallen: Thronturm bevorzugen, wenn er steht.
+  const throne = all.find((e) => e.team !== attacker.team && e.alive && e.towerRole === 'throne');
+  return throne ?? nearest;
+}
+
+/** Schaden für ein Ziel innerhalb eines Flächenschadens. */
+export function splashVictims(center: Vec, radius: number, attackerTeam: Team, targets: TargetType, all: Entity[]): Entity[] {
+  const out: Entity[] = [];
+  for (const e of all) {
+    if (!e.alive || e.team === attackerTeam) continue;
+    if (!canTarget(targets, e)) continue;
+    if (Math.hypot(e.x - center.x, e.y - center.y) - e.radius <= radius) out.push(e);
+  }
+  return out;
+}
+
+/** Wirkt Schaden. Gibt true zurück, wenn das Ziel dadurch stirbt. */
+export function dealDamage(target: Entity, amount: number): boolean {
+  if (!target.alive || amount <= 0) return false;
+  target.hp -= amount;
+  if (target.hp <= 0) {
+    target.hp = 0;
+    return true;
+  }
+  return false;
+}
+
+/** Schaden pro Sekunde (für Bot-Bewertungen). */
+export function dps(damage: number, attackSpeed: number): number {
+  return damage / Math.max(0.05, attackSpeed);
+}
