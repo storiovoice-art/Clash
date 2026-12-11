@@ -569,5 +569,27 @@
         "decoColors": ["#e8b64a", "#7a2ab0"]
       }
     ]
+  },
+  "mapSelect": {
+    "_info": "Map-Auswahl in den normalen Modi (Pool: die 10 Arena-Themen, rein optisch). default = Startwert je Modus ('random' = Zufällig, sonst Map-Nummer 1..10). tokenMemory = wie viele Match-Kennungen gegen Doppelzählung der Map-Statistik gemerkt werden.",
+    "modes": ["duel", "doubleMana", "randomDeck", "survival", "practice"],
+    "default": "random",
+    "tokenMemory": 40
+  },
+  "mapVeto": {
+    "_info": "Map-Veto und Map-Pick in Turnierserien. poolSize = Maps je Turnier. steps = Zugfolge je Format (A = Gewinner des Münzwurfs, B = der andere); die verbleibende Map ist die Decider-Map. turnSeconds = Zeitlimit des Spielers je Zug (in den Einstellungen abschaltbar). botDelay = Verzögerung der Bot-Züge (s). minGames = ab so vielen Spielen auf einer Map nutzt der Bot die Bilanz des Spielers. consistency = Anteil überlegter Bot-Züge von minElo bis maxElo (sonst zufällig).",
+    "poolSize": 7,
+    "steps": {
+      "3": [["A", "ban"], ["B", "ban"], ["A", "pick"], ["B", "pick"], ["A", "ban"], ["B", "ban"]],
+      "5": [["A", "ban"], ["B", "ban"], ["A", "pick"], ["B", "pick"], ["A", "pick"], ["B", "pick"]]
+    },
+    "turnSeconds": 20,
+    "botDelay": [1.5, 3],
+    "minGames": 3,
+    "consistency": { "minElo": 0, "maxElo": 4500, "low": 0.3, "high": 0.95 },
+    "statWeight": 1.0,
+    "prefWeight": 0.6,
+    "coinSeconds": 1.8,
+    "summarySeconds": 2.5
   }
 }

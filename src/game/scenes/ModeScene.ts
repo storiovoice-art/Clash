@@ -1,7 +1,10 @@
+import Phaser from 'phaser';
 import { getConfig } from '../../logic/config';
 import type { Difficulty, ModeId } from '../../logic/types';
 import { M, panelTexture } from '../art';
 import { MenuBase, mtxt, pressable, segmented } from '../menuUi';
+import { arenaName } from '../../logic/ladder/elo';
+import { mapPrefs } from '../mapStorage';
 import { loadSave } from '../storage';
 import { W } from '../ui';
 
@@ -14,11 +17,11 @@ export class ModeScene extends MenuBase {
     super('Mode');
   }
 
-  create(): void {
+  create(data?: { difficulty?: Difficulty }): void {
     this.initMenu();
     const cfg = getConfig();
     const save = loadSave();
-    this.difficulty = save.settings.difficulty;
+    this.difficulty = data?.difficulty ?? save.settings.difficulty;
 
     this.header('Modus wählen');
 
@@ -59,11 +62,34 @@ export class ModeScene extends MenuBase {
       const chev = this.add.image(w / 2 - 32, 0, 'ui_chevron').setDisplaySize(40, 40);
       card.add([bg, iconBg, icon, name, desc, foot, chev]);
       pressable(this, card, w, h, () => this.go('Battle', { mode: id, difficulty: this.difficulty }), () => true);
+      // Map-Auswahl: eigener Knopf oben rechts auf der Karte (eigener Container, damit er die Karte nicht auslöst)
+      const pill = this.mapPill(id, W / 2 + w / 2 - 128, y + 32);
       // Karten nacheinander einschweben lassen
-      card.setAlpha(0);
-      card.x = W / 2 + 40;
-      this.tweens.add({ targets: card, alpha: 1, x: W / 2, delay: 60 + i * 50, duration: 260, ease: 'Cubic.easeOut' });
+      for (const c of [card, pill]) {
+        const x0 = c.x;
+        c.setAlpha(0);
+        c.x = x0 + 40;
+        this.tweens.add({ targets: c, alpha: 1, x: x0, delay: 60 + i * 50, duration: 260, ease: 'Cubic.easeOut' });
+      }
     });
+  }
+
+  private mapPill(mode: ModeId, x: number, y: number): Phaser.GameObjects.Container {
+    const pw = 226;
+    const ph = 38;
+    const c = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(0x0a0d26, 0.85);
+    g.fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    g.lineStyle(2, M.nGold, 0.75);
+    g.strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    const choice = mapPrefs().choice(mode);
+    const label = mtxt(this, -6, 0, `Map: ${choice === 'random' ? 'Zufällig' : arenaName(choice)}`, 15, M.goldLight);
+    if (label.width > pw - 36) label.setScale((pw - 36) / label.width);
+    const arrow = mtxt(this, pw / 2 - 16, 0, '▾', 15, M.goldLight);
+    c.add([g, label, arrow]);
+    pressable(this, c, pw, ph, () => this.go('MapSelect', { mode, returnData: { difficulty: this.difficulty } }), () => true);
+    return c;
   }
 
   onBack(): void {

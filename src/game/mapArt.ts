@@ -1,6 +1,8 @@
 // Spielfeld-Farben je Map und kleine Deko-Elemente. Nur Optik: Aufteilung, Trefferflächen und Regeln bleiben gleich.
 import Phaser from 'phaser';
 import { getArenaConfig, hexColor } from '../logic/ladder/arenaConfig';
+import { Arena } from '../logic/arena';
+import { getConfig } from '../logic/config';
 
 export interface FieldPalette {
   bg: number;
@@ -165,4 +167,59 @@ export function drawDeco(g: Phaser.GameObjects.Graphics, p: FieldPalette, sx: (x
         break;
     }
   });
+}
+
+/**
+ * Vorschaubild einer Map (Mini-Spielfeld mit Farben, Fluss, Brücken und Deko), einmal gezeichnet.
+ * Hochformat wie das echte Feld; Breite w in Pixeln.
+ */
+export function mapPreviewTexture(scene: Phaser.Scene, n: number, w = 96): string {
+  const key = `map_preview_${n}_${w}`;
+  if (scene.textures.exists(key)) return key;
+  const a = new Arena(getConfig().balance);
+  const P = mapPalette(n);
+  const pad = Math.max(3, Math.round(w * 0.05));
+  const T = (w - pad * 2) / a.width;
+  const h = Math.round(a.height * T + pad * 2);
+  const sx = (x: number) => pad + x * T;
+  const sy = (y: number) => pad + y * T;
+  const g = scene.make.graphics({}, false);
+  g.fillStyle(P.frameOuter, 1);
+  g.fillRoundedRect(0, 0, w, h, pad * 1.5);
+  g.fillStyle(P.frameInner, 1);
+  g.fillRoundedRect(pad * 0.5, pad * 0.5, w - pad, h - pad, pad);
+  for (let y = 0; y < a.height; y++)
+    for (let x = 0; x < a.width; x++) {
+      const even = (x + y) % 2 === 0;
+      const own = y >= a.riverBottom;
+      g.fillStyle(own ? P.own[even ? 0 : 1] : P.enemy[even ? 0 : 1], 1);
+      g.fillRect(sx(x), sy(y), Math.ceil(T), Math.ceil(T));
+    }
+  g.fillStyle(P.path, P.pathAlpha);
+  for (const b of a.bridges) g.fillRect(sx(b.x - 0.8), sy(5), 1.6 * T, (a.height - 10) * T);
+  g.fillStyle(P.riverDeep, 1);
+  g.fillRect(sx(0), sy(a.riverTop), a.width * T, (a.riverBottom - a.riverTop) * T);
+  g.fillStyle(P.riverLight, 1);
+  g.fillRect(sx(0), sy(a.riverTop) + 1, a.width * T, (a.riverBottom - a.riverTop) * T - 2);
+  drawDeco(g, P, sx, sy, T, a.height);
+  for (const b of a.bridges) {
+    g.fillStyle(P.bridge, 1);
+    g.fillRect(sx(b.x - b.halfWidth), sy(a.riverTop - 0.35), b.halfWidth * 2 * T, (a.riverBottom - a.riverTop + 0.7) * T);
+  }
+  // Türme als kleine Markierungen (oben Gegner, unten Spieler)
+  const tw = getConfig().balance.towers;
+  const towerSpots: [number, number, number][] = [];
+  for (const p of [...tw.guard.positions, tw.throne.position]) {
+    towerSpots.push([p.x, p.y, 0x4a8fe0]);
+    towerSpots.push([p.x, a.height - p.y, 0xd9504a]);
+  }
+  for (const [x, y, c] of towerSpots) {
+    g.fillStyle(0x2a2433, 1);
+    g.fillRect(sx(x) - T * 1.2, sy(y) - T * 1.2, T * 2.4, T * 2.4);
+    g.fillStyle(c, 1);
+    g.fillRect(sx(x) - T * 0.6, sy(y) - T * 0.6, T * 1.2, T * 1.2);
+  }
+  g.generateTexture(key, w, h);
+  g.destroy();
+  return key;
 }

@@ -31,6 +31,7 @@ import { ChatBubbles } from '../chatBubbles';
 import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
 import { chatSettings, emoteSlots } from '../chatStorage';
 import { arena } from '../arenaStorage';
+import { nextMapFor } from '../mapStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
 import type { ArenaResultData } from './ArenaResultScene';
@@ -55,6 +56,8 @@ interface BattleData {
   difficulty: Difficulty;
   /** nur Arenenmodus und Turnier */
   arena?: ArenaMatchCtx;
+  /** feste Map für normale Modi (sonst aus der Map-Auswahl) */
+  map?: number;
 }
 
 interface TowerView {
@@ -117,6 +120,8 @@ export class BattleScene extends BaseScene {
   /** Arena- bzw. Turnier-Match (sonst null) */
   private actx: ArenaMatchCtx | null = null;
   private palette: FieldPalette = CLASSIC;
+  /** Map (Arena-Thema 1..10) dieses Matches */
+  private mapNo = 1;
   /** Emotes und Schnellchat (rein kosmetisch) */
   private chat!: ChatSession;
   private chatUi: ChatUi | null = null;
@@ -210,7 +215,9 @@ export class BattleScene extends BaseScene {
     this.difficulty = data.difficulty ?? 'medium';
     const save = loadSave();
     this.actx = data.arena ?? null;
-    this.palette = this.actx ? mapPalette(this.actx.map) : CLASSIC;
+    // Maps sind rein optisch: Arena/Turnier bringen ihre Map mit, normale Modi nutzen die Map-Auswahl
+    this.mapNo = this.actx ? this.actx.map : (data.map ?? nextMapFor(this.mode));
+    this.palette = mapPalette(this.mapNo);
     this.topBar = this.actx ? TOP_BAR_ARENA : TOP_BAR;
     this.introLayer = null;
     this.timeState = 'normal';

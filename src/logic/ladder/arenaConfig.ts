@@ -90,6 +90,31 @@ export interface ArenaConfig {
   tournament: TournamentConfig;
   ladder: { bestOf: number; neutralColor: string };
   maps: { themes: MapTheme[] };
+  mapSelect: MapSelectConfig;
+  mapVeto: MapVetoConfig;
+}
+
+export interface MapSelectConfig {
+  modes: string[];
+  default: 'random' | number;
+  tokenMemory: number;
+}
+
+export type VetoSide = 'A' | 'B';
+export type VetoAction = 'ban' | 'pick';
+
+export interface MapVetoConfig {
+  poolSize: number;
+  /** Zugfolge je Format ("3", "5"): [Seite, Aktion] */
+  steps: Record<string, [VetoSide, VetoAction][]>;
+  turnSeconds: number;
+  botDelay: [number, number];
+  minGames: number;
+  consistency: { minElo: number; maxElo: number; low: number; high: number };
+  statWeight: number;
+  prefWeight: number;
+  coinSeconds: number;
+  summarySeconds: number;
 }
 
 /** Optische Variante des Spielfelds. */
@@ -163,6 +188,23 @@ export function validateArenaConfig(c: ArenaConfig): string[] {
   if (t.places.length < t.recentNames + 1) errs.push('tournament.places: zu wenige Namen');
   if (t.roundNames.length !== 3) errs.push('tournament.roundNames: braucht 3 Runden');
   if (c.maps.themes.length !== n) errs.push('maps.themes: eine Map je Arena');
+  const v = c.mapVeto;
+  if (!v || !(v.poolSize >= 2 && v.poolSize <= n)) errs.push('mapVeto.poolSize: 2 bis Anzahl der Maps');
+  else
+    for (const bo of ['3', '5']) {
+      const st = v.steps[bo];
+      if (!Array.isArray(st)) {
+        errs.push(`mapVeto.steps.${bo} fehlt`);
+        continue;
+      }
+      const picks = st.filter((x) => x[1] === 'pick').length;
+      if (st.length !== v.poolSize - 1) errs.push(`mapVeto.steps.${bo}: braucht ${v.poolSize - 1} Züge (eine Map bleibt als Decider)`);
+      if (picks !== Number(bo) - 1) errs.push(`mapVeto.steps.${bo}: braucht ${Number(bo) - 1} Wahlen`);
+      if (st.some((x) => !['A', 'B'].includes(x[0]) || !['ban', 'pick'].includes(x[1]))) errs.push(`mapVeto.steps.${bo}: ungültiger Zug`);
+    }
+  if (v && !(v.botDelay[0] <= v.botDelay[1] && v.turnSeconds > 0)) errs.push('mapVeto: Zeiten ungültig');
+  const ms = c.mapSelect;
+  if (!ms || (ms.default !== 'random' && !(ms.default >= 1 && ms.default <= n))) errs.push('mapSelect.default: random oder 1..Anzahl der Maps');
   return errs;
 }
 
