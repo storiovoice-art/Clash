@@ -1,0 +1,63 @@
+# Audio: Messung, Ursache des Rauschens und neue Struktur
+
+## 1. Messung der bisherigen Musik (vor der Überarbeitung)
+
+Gemessen mit einem echten `OfflineAudioContext` in Chromium (dieselbe WebAudio-Klangerzeugung wie im Spiel,
+Musik-Lautstärke 100 %, je Abschnitt zwei Schleifendurchläufe):
+
+| Kit/Abschnitt | Spitze | übersteuert | Sprünge > 0,2 | NaN |
+|---|---|---|---|---|
+| Burghalle Menü / Kampf / Endphase | −17,4 / −10,6 / −10,0 dBFS | 0 | 0 | 0 |
+| Taverne Menü / Kampf / Endphase | −17,5 / −16,7 / −10,8 dBFS | 0 | 0 / 0 / **4** | 0 |
+| Katakomben Menü / Kampf / Endphase | −13,9 / −13,0 / −11,6 dBFS | 0 | 0 | 0 |
+| Eisen und Feuer Menü / Kampf / Endphase | −15,5 / −12,7 / −11,1 dBFS | 0 | 0 / 0 / **8** | 0 |
+
+Weitere Messungen im selben Aufbau:
+
+* **Rechenlast:** Burghalle/Endphase braucht im Audio-Thread **159 ms Rechenzeit je Sekunde Musik** mit Hall
+  (71 ms ohne Hall) – auf einem schnellen Desktop-Rechner. Ein Mittelklasse-Handy ist etwa 4- bis 8-mal
+  langsamer: Der Audio-Thread schafft seine Puffer dann nicht mehr rechtzeitig → **Aussetzer, hörbar als
+  Knistern/Rauschen**. Hauptlast: der Faltungshall (2,2 s Stereo-Impulsantwort) und je Note neu erzeugte
+  Oszillator-, Filter- und Gain-Knoten (rund 19 Noten/s, jede mit bis zu 3 Knoten).
+* **Planung im Haupt-Thread:** Die Töne wurden alle 100 ms per `setInterval` mit 0,35 s Vorlauf geplant.
+  Hängt das Spiel (Szenenwechsel, Laden, Garbage Collection) länger als der Vorlauf, starten Töne verspätet
+  mitten in ihrer Hüllkurve → **Klicks**, oder sie fallen weg.
+* **Harte Einsätze:** Trommeln und Rauschen (Snare, Becken) starteten mit voller Lautstärke ohne Einblendung
+  → die 4 bzw. 8 Klick-Sprünge oben. Die Soundeffekte (`tone()`) taten dasselbe: der Treffer-Klang springt
+  in einem Sample auf seine volle Lautstärke.
+* **Kein Master-Begrenzer:** Effekte gleichzeitig (Turm fällt + 2 Zauber + Treffer) erreichen 0,53; mit der
+  Musikspitze zusammen bis **−1,4 dBFS** ohne jede Begrenzung – bei lauteren Einstellungen oder mehr
+  Ereignissen übersteuert die Summe.
+* Unkritisch: Schleifennähte (der Takt lief nahtlos weiter), NaN-Werte (keine), Rauschpuffer der Musik
+  (einmal erzeugt). Die Effekte erzeugten ihren Rauschpuffer allerdings bei jedem Klang neu.
+
+**Ursache:** Das Knistern kommt hauptsächlich von Aussetzern des Audio-Threads (zu viel Echtzeit-Synthese mit
+Faltungshall auf dem Handy) und von verspätet geplanten bzw. hart einsetzenden Noten. Übersteuerung der
+Musik selbst war es nicht.
+
+## 2. Lösung
+
+* **Musik offline vorrendern.** Ein eigener kleiner Synthesizer in reinem TypeScript (`src/logic/audio/dsp.ts`:
+  Oszillatoren ohne Aliasing, Hüllkurven mit mindestens 5 ms Ein- und 20 ms Ausblendung, Biquad-Filter,
+  Schroeder-Hall) rendert jedes Stück des gewählten Kits einmal in Puffer (`musicRender.ts`). Im Spiel
+  laufen nur noch `AudioBufferSourceNode`s – praktisch keine Last im Audio-Thread, keine Planung im
+  Haupt-Thread.
+* **Warum kein `OfflineAudioContext`?** Derselbe Renderer läuft in den Tests (Node, ohne WebAudio) und im
+  Spiel; die Tests messen also genau den Klang, den das Spiel abspielt. Er ist deterministisch (eigener
+  Zufall) und lässt sich in kleinen Portionen rendern, sodass der Ladebildschirm flüssig bleibt. Ein
+  `OfflineAudioContext` rendert dagegen in einem Stück, ist in Tests nicht verfügbar und hätte im Spiel
+  dieselben Klickquellen wie vorher.
+* **Nahtlose Schleifen:** Noten am Ende klingen über den Anfang aus (Schreibposition modulo Schleifenlänge),
+  der Hall läuft zweimal über die Schleife. Test: Die Naht ist identisch mit durchgehend gespielter Musik.
+* **Speicher:** 32 kHz Stereo, je Kit 15–24 MB (Grenze 40 MB). Nur das gewählte Kit liegt im Speicher.
+* **Reihenfolge beim Laden:** Startsound, dann Menü (im Ladebalken), Kampf, Endphase, Fanfare und Jingle im
+  Hintergrund. Kit-Wechsel in den Einstellungen rendert im Hintergrund mit Fortschrittsanzeige.
+* **Busse:** Musik und Effekte → Master (Gain 0,5 = 6 dB Reserve) → Begrenzer. Effekte in Unterbusse
+  Einheiten, Zauber/Türme und Oberfläche, je mit leichtem Kompressor. Alle Pegeländerungen geglättet.
+* **Diagnose:** Einstellungen → Ton → „Audio-Diagnose anzeigen“: Zustand des Audio-Kontexts, aktive Stimmen,
+  Spitzen vor dem Begrenzer, Aussetzer der Audio-Uhr, Speicher der Musik, Zustand des Startsounds.
+
+## 3. Messung nach der Überarbeitung
+
+Alle Stücke aller Kits (Tests `tests/audioMusic.test.ts`): 0 übersteuerte Samples, 0 Klick-Sprünge,
+0 NaN, Spitzen zwischen −6 und −20 dBFS, Schleifennaht gleich der durchgehenden Wiedergabe.

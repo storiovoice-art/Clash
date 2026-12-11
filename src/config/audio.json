@@ -1,0 +1,24 @@
+{
+  "_info": "Audio: Pegel, Busse, Musik-Rendering, Startsound, Mixer und Klangfamilien. Pegel linear (1 = 0 dBFS) oder in dB (…Db). Zeiten in Sekunden.",
+  "music": {
+    "sampleRate": 32000,
+    "gain": 0.8,
+    "maxPeakDb": -6,
+    "reverbWet": 0.55,
+    "reverbFeedback": 0.76,
+    "reverbDamp": 0.35,
+    "stingerTail": 0.8,
+    "maxKitMB": 40,
+    "notesPerTask": 48,
+    "crossfade": 0.8
+  },
+  "bus": {
+    "masterGain": 0.5,
+    "smoothing": 0.03,
+    "limiter": { "threshold": -1.5, "knee": 0, "ratio": 20, "attack": 0.002, "release": 0.12 },
+    "subCompressor": { "threshold": -16, "knee": 6, "ratio": 2.5, "attack": 0.006, "release": 0.15 },
+    "musicScale": 1
+  },
+  "intro": { "minSeconds": 2, "maxSeconds": 3, "fadeToMenu": 0.8, "unlockWaitMs": 400 },
+  "diagnostics": { "intervalMs": 250, "clipLevel": 0.98, "dropoutMs": 60 }
+}

@@ -1,77 +1,90 @@
 // Soundeffekte und Hintergrundmusik (Musik-Kits) per WebAudio (synthetisch, keine Dateien).
-// Lautstärken für Musik und Effekte getrennt einstellbar.
+// Bus-Struktur, Begrenzer und Diagnose: audio/engine.ts. Musik: offline gerenderte Puffer
+// (audio/musicLibrary.ts), gesteuert vom MusicDirector. Lautstärken für Musik und Effekte getrennt.
 import { MusicDirector, type MusicScene } from '../logic/music/director';
-import type { StingerKind } from '../logic/music/musicConfig';
+import { KIT_OFF, type StingerKind } from '../logic/music/musicConfig';
 import { DEFAULT_MUSIC_KIT } from '../logic/progress/progressState';
-import { WebAudioMusicOut } from './music/webAudioOut';
+import { AudioEngine, type AudioDiagnostics, type SfxBus } from './audio/engine';
+import { MusicLibrary } from './audio/musicLibrary';
 import { progression } from './progressStorage';
 import { loadSave } from './storage';
 
 type SoundName = 'click' | 'card' | 'hit' | 'death' | 'tower' | 'spell' | 'win' | 'lose' | 'error' | 'wave';
 
-let ctx: AudioContext | null = null;
-let sfxBus: GainNode | null = null;
-let musicBus: GainNode | null = null;
+let engine: AudioEngine | null = null;
+let library: MusicLibrary | null = null;
+let director: MusicDirector | null = null;
+let scene: MusicScene = 'loading';
+let intense = false;
 const lastPlayed: Partial<Record<SoundName, number>> = {};
 
-function audio(): AudioContext | null {
-  if (!ctx) {
+function kitId(): string {
+  return progression().data.musicKit || DEFAULT_MUSIC_KIT;
+}
+
+/** Audio-Kontext und Busse (einmalig). Darf vor der ersten Berührung erzeugt werden. */
+export function audioEngine(): AudioEngine | null {
+  if (!engine) {
     const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
     const AC = w.AudioContext ?? w.webkitAudioContext;
     if (!AC) return null;
     try {
-      ctx = new AC();
+      engine = new AudioEngine(new AC({ latencyHint: 'playback' }));
     } catch {
       return null;
     }
-    sfxBus = ctx.createGain();
-    sfxBus.connect(ctx.destination);
-    musicBus = ctx.createGain();
-    musicBus.connect(ctx.destination);
+    library = new MusicLibrary(engine, () => (loadSave().settings.musicVolume > 0 ? 0 : 0.35));
+    director = new MusicDirector(library, kitId());
+    library.onReady = () => director?.tick();
+    director.setScene(scene);
     applyVolumes();
+    window.setInterval(() => director?.tick(), 100);
   }
-  if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
-  return ctx;
+  const ctx = engine.ctx;
+  if (ctx.state === 'suspended' && !document.hidden) void ctx.resume().catch(() => undefined);
+  return engine;
 }
 
-/** Überträgt die Lautstärken aus den Einstellungen sofort. */
+function musicWanted(): boolean {
+  return loadSave().settings.musicVolume > 0 && kitId() !== KIT_OFF;
+}
+
+/** Überträgt die Lautstärken aus den Einstellungen sofort (geglättet). */
 export function applyVolumes(): void {
-  if (!ctx || !sfxBus || !musicBus) return;
+  if (!engine) return;
   const s = loadSave().settings;
-  sfxBus.gain.setTargetAtTime(s.sfxVolume, ctx.currentTime, 0.02);
-  musicBus.gain.setTargetAtTime(s.musicVolume * 0.5, ctx.currentTime, 0.1);
-  if (s.musicVolume > 0) startMusic();
+  engine.setVolumes(s.musicVolume, s.sfxVolume);
+  if (musicWanted()) {
+    library!.want(kitId());
+    library!.pumpInBackground();
+  }
 }
 
-function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0, bus: GainNode | null = sfxBus): void {
-  const a = audio();
-  if (!a || !bus) return;
+// ---------- einfache Oberflächen-Klänge (Block 3 ersetzt die Spielklänge) ----------
+
+function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0, bus: SfxBus = 'ui'): void {
+  const e = audioEngine();
+  if (!e) return;
+  const a = e.ctx;
   const t0 = a.currentTime + delay;
   const osc = a.createOscillator();
   const gain = a.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t0);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-  gain.gain.setValueAtTime(vol, t0);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(gain).connect(bus);
+  // Einblendung 5 ms, Ausblendung mindestens 20 ms (keine Klicks)
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.005);
+  gain.gain.setTargetAtTime(0, t0 + 0.005, Math.max(0.02, dur) / 4);
+  osc.connect(gain).connect(e.sub[bus]);
   osc.start(t0);
-  osc.stop(t0 + dur + 0.02);
-}
-
-function noise(dur: number, vol: number): void {
-  const a = audio();
-  if (!a || !sfxBus) return;
-  const len = Math.floor(a.sampleRate * dur);
-  const buf = a.createBuffer(1, len, a.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = a.createBufferSource();
-  const gain = a.createGain();
-  gain.gain.value = vol;
-  src.buffer = buf;
-  src.connect(gain).connect(sfxBus);
-  src.start();
+  osc.stop(t0 + Math.max(0.02, dur) * 1.6 + 0.03);
+  e.voices++;
+  osc.onended = () => {
+    osc.disconnect();
+    gain.disconnect();
+    e.voices--;
+  };
 }
 
 const MIN_GAP: Partial<Record<SoundName, number>> = { hit: 70, death: 90 };
@@ -90,18 +103,17 @@ export function playSound(name: SoundName): void {
       tone(330, 0.12, 'triangle', 0.12, 520);
       break;
     case 'hit':
-      tone(180, 0.05, 'square', 0.03, 90);
+      tone(180, 0.05, 'square', 0.03, 90, 0, 'units');
       break;
     case 'death':
-      tone(240, 0.15, 'sawtooth', 0.04, 60);
+      tone(240, 0.15, 'sawtooth', 0.04, 60, 0, 'units');
       break;
     case 'tower':
-      noise(0.5, 0.18);
-      tone(110, 0.6, 'sawtooth', 0.12, 40);
+      tone(110, 0.6, 'sawtooth', 0.12, 40, 0, 'world');
+      tone(70, 0.5, 'triangle', 0.14, 35, 0, 'world');
       break;
     case 'spell':
-      noise(0.35, 0.14);
-      tone(200, 0.3, 'triangle', 0.1, 70);
+      tone(200, 0.3, 'triangle', 0.1, 70, 0, 'world');
       break;
     case 'win':
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.12, undefined, i * 0.14));
@@ -122,59 +134,33 @@ export function playSound(name: SoundName): void {
 /** Muss nach der ersten Berührung aufgerufen werden, damit Android Audio erlaubt. */
 export function unlockAudio(): void {
   const s = loadSave().settings;
-  if (s.sfxVolume > 0 || s.musicVolume > 0) audio();
-  if (s.musicVolume > 0) startMusic();
+  if (s.sfxVolume > 0 || s.musicVolume > 0) audioEngine();
+  if (musicWanted() && library) {
+    library.want(kitId());
+    library.pumpInBackground();
+  }
+  director?.tick();
 }
 
 // ---------- Hintergrundmusik (Musik-Kits) ----------
-// Eigene Kompositionen aus src/config/music.json, per WebAudio erzeugt. Die Steuerung
-// (MusicDirector) plant Töne mit Vorlauf; hier nur Taktgeber, Lautstärke und Zustand.
 
-let director: MusicDirector | null = null;
-let musicTimer: number | null = null;
-let scene: MusicScene = 'menu';
-let intense = false;
-
-function musicOn(): boolean {
-  return loadSave().settings.musicVolume > 0 || !!director?.previewing;
+/** Rendert Musik im Zeitbudget des Ladebildschirms. Liefert true, wenn die gewünschten Stücke fertig sind. */
+export function pumpMusic(budgetMs: number): boolean {
+  if (!library || !musicWanted()) return true;
+  library.pump(budgetMs);
+  return library.progress(kitId(), ['intro', 'menu']) >= 1;
 }
 
-function ensureDirector(): MusicDirector | null {
-  if (director) return director;
-  const a = audio();
-  if (!a || !musicBus) return null;
-  const out = new WebAudioMusicOut(
-    a,
-    musicBus,
-    () => loadSave().settings.effects === 'low',
-    () => (loadSave().settings.musicVolume > 0 ? 0 : 0.35),
-  );
-  director = new MusicDirector(out, progression().data.musicKit || DEFAULT_MUSIC_KIT);
-  director.setLowQuality(loadSave().settings.effects === 'low');
-  director.setScene(scene);
-  director.setIntense(intense);
-  return director;
+/** Fortschritt des gewählten Kits (Startsound und Menü) für den Ladebalken. */
+export function musicLoadProgress(): number {
+  if (!library || !musicWanted()) return 1;
+  return library.progress(kitId(), ['intro', 'menu']);
 }
 
-function musicTick(): void {
-  if (!director) return;
-  // Lautstärke 0: nicht weiter planen (der Musik-Bus ist dann ohnehin stumm)
-  if (!musicOn()) return stopMusic();
-  if (ctx?.state !== 'running') return;
-  director.setLowQuality(loadSave().settings.effects === 'low');
-  director.tick();
-}
-
-export function startMusic(): void {
-  if (musicTimer !== null || !musicOn()) return;
-  if (!ensureDirector()) return;
-  musicTick();
-  musicTimer = window.setInterval(musicTick, 100);
-}
-
-export function stopMusic(): void {
-  if (musicTimer !== null) window.clearInterval(musicTimer);
-  musicTimer = null;
+/** Ladebildschirm: Musik des gewählten Kits vorbereiten (Startsound und Menü zuerst). */
+export function prepareMusic(): void {
+  if (!audioEngine() || !musicWanted()) return;
+  library!.want(kitId(), ['intro', 'menu']);
 }
 
 /** Menü (auch Ladebildschirm), Kampf oder Ergebnis. */
@@ -196,24 +182,31 @@ export function setMusicIntense(on: boolean): void {
 export function musicStinger(kind: StingerKind): void {
   scene = 'result';
   intense = false;
-  if (director && musicOn()) director.stinger(kind);
-  else director?.setScene('result');
+  director?.playStinger(kind);
 }
 
-/** Gewähltes Kit sofort übernehmen ('aus' = keine Musik). */
+/** Gewähltes Kit sofort übernehmen ('aus' = keine Musik); fehlende Stücke werden im Hintergrund gerendert. */
 export function setMusicKit(id: string): void {
+  if (library && id !== KIT_OFF) {
+    library.want(id, scene === 'match' ? ['match', 'intense'] : ['menu']);
+    library.pumpInBackground();
+  }
   director?.setKit(id);
+}
+
+/** Fortschritt des Renderns eines Kits (für die Anzeige beim Kit-Wechsel). */
+export function kitRenderProgress(id: string): number {
+  if (!library || id === KIT_OFF) return 1;
+  return library.progress(id, ['menu', 'match']);
 }
 
 /** In ein Kit hineinhören (auch wenn die Musik leise gestellt ist). */
 export function previewMusicKit(id: string): void {
-  const d = ensureDirector();
-  if (!d) return;
-  d.startPreview(id);
-  if (musicTimer === null) {
-    musicTick();
-    musicTimer = window.setInterval(musicTick, 100);
-  }
+  const e = audioEngine();
+  if (!e || !library || !director) return;
+  library.wantPiece(id, 'match');
+  library.pumpInBackground();
+  director.startPreview(id);
 }
 
 export function stopMusicPreview(): void {
@@ -224,10 +217,21 @@ export function musicPreviewing(): string | null {
   return director?.previewing ?? null;
 }
 
-// App im Hintergrund: Audio anhalten (keine Musik, kein Akku-Verbrauch), danach weiter
+/** Diagnose-Werte (Einstellung "Audio-Diagnose anzeigen"). */
+export function audioDiagnostics(): AudioDiagnostics | null {
+  return engine ? engine.sample() : null;
+}
+
+/** Speicher der gerenderten Musik (Bytes). */
+export function musicBytes(): number {
+  return library?.bytes ?? 0;
+}
+
+// App im Hintergrund: Audio anhalten (keine Musik, kein Akku-Verbrauch), danach nahtlos weiter
 document.addEventListener('visibilitychange', () => {
   director?.setHidden(document.hidden);
-  if (!ctx) return;
-  if (document.hidden) void ctx.suspend();
-  else void ctx.resume();
+  if (!engine) return;
+  if (document.hidden) void engine.ctx.suspend();
+  else void engine.ctx.resume().catch(() => undefined);
 });
+

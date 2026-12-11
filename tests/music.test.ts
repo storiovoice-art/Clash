@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LoopSequencer, MusicDirector, type MusicOut } from '../src/logic/music/director';
+import { getAudioConfig } from '../src/logic/audio/audioConfig';
+import { MusicDirector, type MusicOut } from '../src/logic/music/director';
 import {
   chordTones,
   compileSection,
@@ -10,32 +11,40 @@ import {
   MUSIC_SECTIONS,
   SCALES,
   validateMusic,
-  type KitDef,
-  type NoteEvent,
 } from '../src/logic/music/musicConfig';
 
 const cfg = getMusicConfig();
 
 class FakeOut implements MusicOut {
   t = 0;
-  notes: { track: number; time: number; ev: NoteEvent; kit: string }[] = [];
-  begun: { track: number; at: number }[] = [];
-  ended: { track: number; at: number; fade: number }[] = [];
+  rendered = new Set<string>();
+  plays: { voice: number; kit: string; piece: string; at: number; fade: number; loop: boolean }[] = [];
+  stops: { voice: number; at: number; fade: number }[] = [];
   preview = false;
+  constructor(all = true) {
+    if (all) for (const k of cfg.kits) for (const p of ['intro', 'menu', 'match', 'intense', 'victory', 'defeat']) this.rendered.add(`${k.id}/${p}`);
+  }
   now(): number {
     return this.t;
   }
-  beginTrack(track: number, at: number): void {
-    this.begun.push({ track, at });
+  ready(kit: string, piece: string): boolean {
+    return this.rendered.has(`${kit}/${piece}`);
   }
-  endTrack(track: number, at: number, fade: number): void {
-    this.ended.push({ track, at, fade });
+  duration(_kit: string, piece: string): number {
+    return piece === 'intro' ? 2.5 : piece === 'victory' || piece === 'defeat' ? 5 : 20;
   }
-  note(track: number, ev: NoteEvent, time: number, _d: number, kit: KitDef): void {
-    this.notes.push({ track, time, ev, kit: kit.id });
+  start(voice: number, kit: string, piece: string, at: number, fade: number, loop: boolean): void {
+    this.plays.push({ voice, kit, piece, at, fade, loop });
+  }
+  stop(voice: number, at: number, fade: number): void {
+    this.stops.push({ voice, at, fade });
   }
   setPreview(on: boolean): void {
     this.preview = on;
+  }
+  /** gleichzeitig hörbare Stimmen (ohne die gerade ausgeblendeten) */
+  get audible(): number {
+    return this.plays.filter((p) => !this.stops.some((s) => s.voice === p.voice)).length;
   }
 }
 
@@ -94,26 +103,7 @@ describe('Musik-Kits: Konfiguration', () => {
 });
 
 describe('Musik: Ablauf', () => {
-  it('Loop ohne Lücken über die Loop-Grenze', () => {
-    const k = cfg.kits[0];
-    const loop = compileSection(k, 'menu');
-    const seq = new LoopSequencer(loop, 1);
-    const len = loop.steps * loop.stepDur;
-    const ev = seq.collect(1 + len * 2.5, 1);
-    // Taktanfänge der Flächen müssen exakt im Raster liegen, auch nach dem Loop-Ende
-    const pads = ev.filter((e) => e.ev.part === 'pad' && e.ev.step === 0).map((e) => e.time);
-    expect(pads.length).toBeGreaterThanOrEqual(3 * 3);
-    const loopStarts = [...new Set(pads.map((t) => t.toFixed(6)))].map(Number);
-    expect(loopStarts[1] - loopStarts[0]).toBeCloseTo(len, 6);
-    expect(loopStarts[2] - loopStarts[1]).toBeCloseTo(len, 6);
-    // Zeiten steigen ohne Sprung (jeder Schritt im Raster)
-    for (const e of ev) {
-      const k = (e.time - 1) / loop.stepDur;
-      expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
-    }
-  });
-
-  it('wechselt weich zwischen Menü, Kampf und Endphase', () => {
+  it('wechselt weich zwischen Menü, Kampf und Endphase, nie doppelt', () => {
     const out = new FakeOut();
     const d = new MusicDirector(out, 'burghalle');
     d.setScene('menu');
@@ -121,11 +111,13 @@ describe('Musik: Ablauf', () => {
     expect(d.current).toEqual({ kit: 'burghalle', section: 'menu' });
     d.setScene('match');
     expect(d.current?.section).toBe('match');
-    expect(out.ended[out.ended.length - 1].fade).toBeCloseTo(cfg.crossfade, 5);
+    expect(out.stops[out.stops.length - 1].fade).toBeCloseTo(getAudioConfig().music.crossfade, 5);
+    expect(out.plays[out.plays.length - 1].fade).toBeCloseTo(getAudioConfig().music.crossfade, 5);
     d.setIntense(true);
     expect(d.current?.section).toBe('intense');
     runFor(d, out, 3);
-    expect(out.notes.length).toBeGreaterThan(10);
+    expect(out.audible).toBe(1);
+    expect(out.plays.every((p) => p.loop)).toBe(true);
   });
 
   it('Kit zur Laufzeit wechseln und "Aus"', () => {
@@ -136,32 +128,43 @@ describe('Musik: Ablauf', () => {
     d.setKit('eisenfeuer');
     runFor(d, out, 1);
     expect(d.current?.kit).toBe('eisenfeuer');
-    expect(out.notes[out.notes.length - 1].kit).toBe('eisenfeuer');
+    expect(out.plays[out.plays.length - 1].kit).toBe('eisenfeuer');
     d.setKit(KIT_OFF);
-    const n = out.notes.length;
+    const n = out.plays.length;
     runFor(d, out, 3);
     expect(d.current).toBeNull();
-    expect(out.notes.length).toBe(n);
+    expect(out.plays.length).toBe(n);
+    expect(out.audible).toBe(0);
     // unbekanntes Kit: Standard
     d.setKit('gibtsnicht');
     expect(d.kit).toBe('burghalle');
   });
 
-  it('pausiert im Hintergrund und holt danach nichts nach', () => {
+  it('noch nicht gerendertes Stück: wartet und startet, sobald es fertig ist', () => {
+    const out = new FakeOut(false);
+    const d = new MusicDirector(out, 'taverne');
+    d.setScene('menu');
+    runFor(d, out, 1);
+    expect(out.plays).toHaveLength(0);
+    out.rendered.add('taverne/menu');
+    runFor(d, out, 0.2);
+    expect(out.plays).toHaveLength(1);
+  });
+
+  it('pausiert im Hintergrund ohne Umschalten und ohne Doppelwiedergabe', () => {
     const out = new FakeOut();
     const d = new MusicDirector(out, 'taverne');
     d.setScene('menu');
     runFor(d, out, 1);
     d.setHidden(true);
-    const n = out.notes.length;
+    const n = out.plays.length;
+    d.setScene('match');
     runFor(d, out, 5);
-    expect(out.notes.length).toBe(n);
+    expect(out.plays.length).toBe(n);
     d.setHidden(false);
     runFor(d, out, 0.5);
-    const after = out.notes.slice(n);
-    expect(after.length).toBeGreaterThan(0);
-    // keine Töne in der Vergangenheit geplant
-    for (const x of after) expect(x.time).toBeGreaterThan(out.t - 1);
+    expect(d.current?.section).toBe('match');
+    expect(out.audible).toBe(1);
   });
 
   it('Sieg-Fanfare, danach wieder Menümusik; Vorhören endet von selbst', () => {
@@ -169,8 +172,9 @@ describe('Musik: Ablauf', () => {
     const d = new MusicDirector(out, 'katakomben');
     d.setScene('match');
     runFor(d, out, 1);
-    d.stinger('victory');
-    expect(d.current).toBeNull();
+    d.playStinger('victory');
+    expect(d.current?.section).toBe('victory');
+    expect(out.plays[out.plays.length - 1].loop).toBe(false);
     runFor(d, out, 12);
     expect(d.current?.section).toBe('menu');
     d.startPreview('taverne');

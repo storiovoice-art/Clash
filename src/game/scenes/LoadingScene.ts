@@ -6,6 +6,7 @@ import { textureTasks } from '../icons';
 import { figureTasks } from '../figures/bake';
 import { emoteTasks } from '../emotes/emoteBake';
 import { loadSave } from '../storage';
+import { musicLoadProgress, prepareMusic, pumpMusic } from '../sound';
 import { mtxt, setPageBackground } from '../menuUi';
 import { H, RENDER_SCALE, W } from '../ui';
 
@@ -74,6 +75,8 @@ export class LoadingScene extends Phaser.Scene {
     this.tip.setText(tips[this.tipOrder[0]] ?? '');
     this.time.addEvent({ delay: TIP_MS, loop: true, callback: () => this.nextTip() });
 
+    // Musik des gewählten Kits: Startsound und Menü werden während des Ladens gerendert
+    prepareMusic();
     this.tasks = [...textureTasks(this), ...backgroundTasks(this), ...iconTasks(this), ...figureTasks(this), ...emoteTasks(this, loadSave().settings.effects)];
     this.drawBar(0);
   }
@@ -117,7 +120,11 @@ export class LoadingScene extends Phaser.Scene {
       this.tasks[this.done]();
       this.done++;
     }
-    const real = this.tasks.length ? this.done / this.tasks.length : 1;
+    // Musik rendern, sobald die Grafik fertig ist (bzw. mit dem Restbudget)
+    const left = FRAME_BUDGET_MS - (performance.now() - t0);
+    const musicDone = pumpMusic(this.done >= this.tasks.length ? FRAME_BUDGET_MS : Math.max(1, left));
+    const gfx = this.tasks.length ? this.done / this.tasks.length : 1;
+    const real = musicDone ? gfx : gfx * 0.75 + musicLoadProgress() * 0.25;
     // Anzeige folgt dem echten Fortschritt weich, eilt ihm aber nie voraus
     this.shown = Math.min(real, this.shown + Math.max(0.02, (real - this.shown) * 0.25));
     this.drawBar(this.shown);

@@ -4,7 +4,7 @@ import { getConfig } from '../../logic/config';
 import type { Difficulty } from '../../logic/types';
 import { M } from '../art';
 import { confirmDialog, flash, inputBlocker, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented, slider, toggle } from '../menuUi';
-import { applyVolumes, musicPreviewing, playSound, previewMusicKit, setMusicKit, stopMusicPreview, unlockAudio } from '../sound';
+import { applyVolumes, kitRenderProgress, musicPreviewing, playSound, previewMusicKit, setMusicKit, stopMusicPreview, unlockAudio } from '../sound';
 import { getMusicConfig, KIT_OFF } from '../../logic/music/musicConfig';
 import { progression } from '../progressStorage';
 import { arena } from '../arenaStorage';
@@ -81,6 +81,9 @@ export class SettingsScene extends MenuBase {
       ry += ROW;
       label(ry, 'Vibration');
       toggle(this, ctrlX - 46, ry, st.vibration, (v) => commit((s) => (s.vibration = v)));
+      ry += ROW;
+      label(ry, 'Audio-Diagnose anzeigen', 'Zustand, Stimmen, Spitzen, Aussetzer');
+      toggle(this, ctrlX - 46, ry, st.audioDiagnostics, (v) => commit((s) => (s.audioDiagnostics = v)));
       return ry + 30 - top;
     });
 
@@ -134,8 +137,19 @@ export class SettingsScene extends MenuBase {
         ry += 84;
       }
       drawRadios();
+      // Kit-Wechsel: Musik wird im Hintergrund gerendert, Fortschritt unter der Liste
+      const status = mtxt(this, x0 + 24, ry + 14, '', 16, M.textDim, { origin: [0, 0.5], bold: false });
+      const refreshStatus = () => {
+        const id = prog.data.musicKit || 'burghalle';
+        const p = loadSave().settings.musicVolume > 0 || musicPreviewing() ? kitRenderProgress(musicPreviewing() ?? id) : 1;
+        status.setText(p < 1 ? `Musik wird vorbereitet … ${Math.round(p * 100)} %` : '');
+      };
+      ry += 20;
       // Vorhören endet nach einigen Sekunden von selbst
-      this.time.addEvent({ delay: 500, loop: true, callback: refreshPreview });
+      this.time.addEvent({ delay: 500, loop: true, callback: () => {
+        refreshPreview();
+        refreshStatus();
+      } });
       this.events.once('shutdown', () => stopMusicPreview());
       return ry + 4 - top;
     });

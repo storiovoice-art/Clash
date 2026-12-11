@@ -1,5 +1,5 @@
 {
-  "_info": "Musik-Kits: eigene Kompositionen als Musterdaten, per WebAudio im Spiel erzeugt. Tonart: root (MIDI-Ton) und scale. Akkorde je Takt als Stufe (1-7, Präfix b/#, Zusatz M = Dur, m = Moll). Melodie je Takt: Stufe:Länge in Schritten (' = Oktave höher, , = tiefer, b/# = erniedrigt/erhöht, r = Pause). Bass und Arpeggio relativ zum Akkord: R, 3, 5, 8, 10, 12. Schlagzeug je Stimme: x = betont, o = leise, . = nichts (Länge = Schritte je Takt, wird wiederholt). files (später): Pfade zu OGG-Dateien je Abschnitt; wird noch nicht genutzt.",
+  "_info": "Musik-Kits (intro = Startsound beim Kaltstart, 2–3 s; Akkorde als 1+3+5): eigene Kompositionen als Musterdaten, per WebAudio im Spiel erzeugt. Tonart: root (MIDI-Ton) und scale. Akkorde je Takt als Stufe (1-7, Präfix b/#, Zusatz M = Dur, m = Moll). Melodie je Takt: Stufe:Länge in Schritten (' = Oktave höher, , = tiefer, b/# = erniedrigt/erhöht, r = Pause). Bass und Arpeggio relativ zum Akkord: R, 3, 5, 8, 10, 12. Schlagzeug je Stimme: x = betont, o = leise, . = nichts (Länge = Schritte je Takt, wird wiederholt). files (später): Pfade zu OGG-Dateien je Abschnitt; wird noch nicht genutzt.",
   "default": "burghalle",
   "crossfade": 0.8,
   "lookahead": 0.35,
@@ -42,6 +42,7 @@
           "drums": { "timpani": "x.x.x...x.x.x.oo", "snare": "....x.......x...", "boom": "x.......x......." }
         }
       },
+      "intro": { "tempo": 96, "length": 12, "parts": [{ "voice": "timpani", "seq": "1,,:1 1,,:1 1,,:2 r:4 1,,:4", "vel": 1 }, { "voice": "brass", "seq": "5,:2 1:2 3:2 5:6", "vel": 0.9 }, { "voice": "strings", "seq": "r:6 1+3+5:6", "vel": 0.8 }, { "voice": "cello", "seq": "r:6 1,:6", "vel": 0.7 }] },
       "stingers": {
         "victory": { "tempo": 108, "melody": "1:2 3:2 5:2 1':2 r:2 3':2 5':12", "chord": "1M", "chordAt": 10, "length": 32 },
         "defeat": { "tempo": 72, "melody": "5:4 4:4 3:4 2:4 1:16", "chord": "1", "chordAt": 16, "length": 32 }
@@ -85,6 +86,7 @@
           "drums": { "handdrum": "x.o.x.o.x.o.x.oo", "shaker": "oooooooooooooooo" }
         }
       },
+      "intro": { "tempo": 120, "length": 16, "parts": [{ "voice": "lute", "seq": "1,+3,+5,:1 1+3+5:3 r:4 5,+1+3:8", "vel": 1 }, { "voice": "flute", "seq": "r:4 5:1 6:1 5:1 3:1 2:2 1':6", "vel": 0.85 }, { "voice": "lutebass", "seq": "1,:4 r:4 1,:8", "vel": 0.8 }, { "voice": "handdrum", "seq": "1:1 1:1 r:2 1:1 r:3 1:8", "vel": 0.7 }] },
       "stingers": {
         "victory": { "tempo": 120, "melody": "5:2 1':2 3':2 5':10", "chord": "1", "chordAt": 6, "length": 24 },
         "defeat": { "tempo": 84, "melody": "3:4 2:4 1:4 5,:12", "chord": "6", "chordAt": 12, "length": 28 }
@@ -125,6 +127,7 @@
           "drums": { "heartbeat": "x...x...x...x...", "tom": "......o.....o.o." }
         }
       },
+      "intro": { "tempo": 70, "length": 8, "parts": [{ "voice": "bells", "seq": "1,:8", "vel": 1 }, { "voice": "organ", "seq": "r:1 1+3+5:7", "vel": 0.75 }, { "voice": "subbass", "seq": "r:1 1,,:7", "vel": 0.8 }, { "voice": "boom", "seq": "1,:8", "vel": 0.8 }] },
       "stingers": {
         "victory": { "tempo": 90, "melody": "1':2 3':2 5':2 1'':12", "chord": "1M", "chordAt": 6, "length": 28 },
         "defeat": { "tempo": 60, "melody": "2':4 1':4 7:4 1':16", "chord": "1", "chordAt": 12, "length": 32 }
@@ -163,6 +166,7 @@
           "drums": { "kick": "x.x.x...x.x.x.x.", "snare": "....x..x....x...", "hat": "xxxxxxxxxxxxxxxx", "tom": "..............oo" }
         }
       },
+      "intro": { "tempo": 112, "length": 14, "parts": [{ "voice": "kick", "seq": "1:1 1:1 r:2 1:10", "vel": 1 }, { "voice": "tom", "seq": "r:2 1:1 1:1 r:10", "vel": 0.8 }, { "voice": "fanfare", "seq": "r:4 1:2 5:2 1':6", "vel": 0.9 }, { "voice": "power", "seq": "r:4 1,+5,:10", "vel": 0.8 }, { "voice": "drivebass", "seq": "r:4 1,:10", "vel": 0.8 }] },
       "stingers": {
         "victory": { "tempo": 132, "melody": "1':2 3':2 5':2 1'':2 r:2 1'':2 5'':12", "chord": "1M", "chordAt": 10, "length": 32 },
         "defeat": { "tempo": 96, "melody": "5':4 b5':4 4':4 1':16", "chord": "1", "chordAt": 12, "length": 32 }

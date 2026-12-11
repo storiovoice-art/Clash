@@ -34,6 +34,14 @@ export interface StingerDef {
   length: number;
 }
 
+/** Startsound beim Kaltstart (2–3 s, kein Song): Stimmen mit Stufen-Folgen, Akkorde als 1+3+5. */
+export interface IntroDef {
+  tempo: number;
+  /** Länge in Schritten (Sechzehntel), ohne Ausklang */
+  length: number;
+  parts: { voice: string; seq: string; vel?: number }[];
+}
+
 export interface KitDef {
   id: string;
   name: string;
@@ -46,6 +54,7 @@ export interface KitDef {
   voices: { pad?: string; lead?: string; bass?: string; arp?: string };
   sections: Record<MusicSection, SectionDef>;
   stingers: Record<StingerKind, StingerDef>;
+  intro: IntroDef;
 }
 
 export interface MusicConfig {
@@ -247,6 +256,26 @@ export function compileStinger(kit: KitDef, which: StingerKind): CompiledStinger
   return { stepDur, steps: st.length, events };
 }
 
+/** Startsound eines Kits (einmalig, Stimmen frei wählbar, Akkorde als 1+3+5). */
+export function compileIntro(kit: KitDef): CompiledStinger {
+  const it = kit.intro;
+  const scale = SCALES[kit.scale];
+  const stepDur = 60 / it.tempo / 4;
+  const events: NoteEvent[] = [];
+  for (const part of it.parts) {
+    let at = 0;
+    for (const n of parseSeq(part.seq)) {
+      if (n.token !== 'r') {
+        for (const t of n.token.split('+')) {
+          events.push({ step: at, voice: part.voice, midi: kit.root + 12 + degreeOffset(t, scale), len: n.len, vel: part.vel ?? 0.8, part: 'lead' });
+        }
+      }
+      at += n.len;
+    }
+  }
+  return { stepDur, steps: it.length, events };
+}
+
 // ---------- Prüfung ----------
 
 export function validateMusic(c: MusicConfig): string[] {
@@ -291,6 +320,16 @@ export function validateMusic(c: MusicConfig): string[] {
         e.push(`${k.id}/${s}: ${(err as Error).message}`);
       }
     }
+    if (!k.intro || !(k.intro.tempo > 0) || !(k.intro.length > 0) || !k.intro.parts?.length) e.push(`${k.id}: intro fehlt`);
+    else
+      for (const part of k.intro.parts) {
+        try {
+          if (seqLength(part.seq) > k.intro.length) e.push(`${k.id}/intro: ${part.voice} länger als das Stück`);
+          parseSeq(part.seq).forEach((n) => n.token !== 'r' && n.token.split('+').forEach((t) => degreeOffset(t, SCALES[k.scale])));
+        } catch (err) {
+          e.push(`${k.id}/intro: ${(err as Error).message}`);
+        }
+      }
     for (const w of ['victory', 'defeat'] as StingerKind[]) {
       const st = k.stingers?.[w];
       if (!st) {

@@ -21,7 +21,15 @@ export interface Settings {
   keepScreenOn: boolean;
   effects: EffectsQuality;
   showFps: boolean;
+  /** Kleine Anzeige mit Zustand des Audio-Kontexts, Stimmen, Spitzen und Aussetzern */
+  audioDiagnostics: boolean;
+  /** Startsound beim Kaltstart */
+  startSound: boolean;
+  /** Angriffsgeräusche: alle, reduziert (halbe Stimmenzahl, nur Hauptklang) oder aus */
+  attackSounds: AttackSounds;
 }
+
+export type AttackSounds = 'all' | 'reduced' | 'off';
 
 export interface SaveData {
   version: 1;
@@ -56,6 +64,9 @@ export function defaultSettings(): Settings {
     keepScreenOn: true,
     effects: 'high',
     showFps: false,
+    audioDiagnostics: false,
+    startSound: true,
+    attackSounds: 'all',
   };
 }
 
@@ -89,6 +100,9 @@ export function normalizeSettings(raw: unknown): Settings {
     keepScreenOn: bool(r.keepScreenOn, d.keepScreenOn),
     effects: oneOf(r.effects, ['low', 'medium', 'high'] as const, d.effects),
     showFps: bool(r.showFps, d.showFps),
+    audioDiagnostics: bool(r.audioDiagnostics, d.audioDiagnostics),
+    startSound: bool(r.startSound, d.startSound),
+    attackSounds: oneOf(r.attackSounds, ['all', 'reduced', 'off'] as const, d.attackSounds),
   };
   s.sound = s.sfxVolume > 0;
   return s;
