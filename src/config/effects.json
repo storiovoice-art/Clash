@@ -1,0 +1,26 @@
+{
+  "_info": "Feuer- und Fass-Effekte: Partikelgrenzen und Schichten je Effekte-Qualität. counts = Partikel je Schicht und Explosion (Faktor size skaliert nicht die Anzahl). Zeiten in Sekunden, Größen in Feldern.",
+  "global": { "low": 60, "medium": 260, "high": 520 },
+  "perEffect": { "low": 10, "medium": 40, "high": 80 },
+  "layers": {
+    "low": ["core", "flame", "ring", "splinter"],
+    "medium": ["core", "flame", "smoke", "spark", "ring", "splinter", "scorch"],
+    "high": ["core", "flame", "smoke", "spark", "ring", "splinter", "scorch", "light", "ember"]
+  },
+  "counts": {
+    "core": 1,
+    "flame": 7,
+    "smoke": 6,
+    "spark": 12,
+    "ring": 1,
+    "splinter": 10,
+    "scorch": 1,
+    "light": 1,
+    "ember": 6
+  },
+  "trailPerSecond": { "low": 10, "medium": 30, "high": 55 },
+  "scorchSeconds": 2.5,
+  "lightSeconds": 0.35,
+  "gravity": 9,
+  "keg": { "arcHeight": 4.5, "spins": 1.5, "jumpSeconds": 0.2 }
+}

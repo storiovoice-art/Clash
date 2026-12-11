@@ -49,6 +49,15 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 
 **Neues Emote oder neue Nachricht:** Alle Werte (Abklingzeit, Blasen, Positionen, Bot-Verhalten, Persönlichkeiten) und die Liste der Emotes und Nachrichten stehen in `src/config/chat.json`. Eine Nachricht braucht nur einen Eintrag dort (Text, Kategorie, Farbe). Ein Emote braucht zusätzlich seine Figur-Daten in `src/game/emotes/` (Grundfigur + Zusatzteile + Keyframes) und einen Eintrag in `src/game/emotes/index.ts`. Das Panel ordnet neue Einträge automatisch an.
 
+## Klang und Effekte (ab Version 0.9)
+
+* **Musik ohne Rauschen:** Die Musik-Kits werden einmal beim Laden bzw. beim Kit-Wechsel in Audiopuffer gerendert und als nahtlose Schleifen gespielt. Busse Musik und Effekte (Unterbusse Einheiten, Zauber/Türme, Oberfläche) mit 6 dB Reserve und Begrenzer. Messungen und Ursache: `docs/audio.md`.
+* **Startsound:** Beim Kaltstart erklingt im Ladebildschirm ein kurzer Startsound des gewählten Kits (2–3 s), der weich in die Menümusik übergeht. Einstellung „Startsound“ (Ton).
+* **Spielklänge:** Nur noch beim Platzieren und Angreifen (keine Lauf- oder Todesklänge), eigene Klangfamilien je Einheit, Zauber und Helden-Fähigkeit, abgestimmt auf die Tonart des Musik-Kits. Einstellung „Angriffsgeräusche“: Alle, Reduziert oder Aus.
+* **Audio-Diagnose:** Einstellung „Audio-Diagnose anzeigen“ (Ton) zeigt Zustand, Stimmen, Spitzen und Aussetzer.
+* **Koboldfass:** fliegt je nach Weite 1,3 bis 1,9 s in höherem Bogen mit Drehung und Zielmarkierung; die Kobolde springen 0,25 s nach dem Platzen heraus.
+* **Feuer- und Fass-Effekte:** geschichtete Explosionen (Kern, Feuerball, Funken, Rauch, Druckwelle, Splitter, Lichtschein, Brandfleck) für Koboldfass, Bombenfass, Feuerball, Drachenatem, Ballonbomben und Helden-Brandeffekte. Menge und Schichten folgen der Effekte-Qualität.
+
 ## Neue Karten und Emote-Slots (ab Version 0.8)
 
 * **12 neue Karten** (siehe Kartentabelle), alle mit Kartenlevel, Upgrades, eigenen animierten Figuren und Effekten (Pfeilhagel, Ballonbomben, Ballonabsturz). Bot-Decks, Arenen, Turniere, Zufalls-Deck und Überlebens-Wellen nutzen sie.
@@ -138,6 +147,9 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 * `src/config/arena.json` – Arenenmodus: ELO-Formel (`elo`), Arena-Größe und Namen/Farben (`arenaSize`, `arenas`), Bot-Pool (`botPool`), Matchmaking-Spanne (`matchmaking.spread`), Bot-Stärke je Arena (`botStrength.anchors`, `tacticThresholds`), Deck-Archetypen (`archetypes`), Turniere (`tournament`: Orte, Prestige-Stufen mit Farbe, ELO-Bonus und Finalformat, Wahrscheinlichkeiten), Avatar-Teile, Wappen, Namenssilben und die 10 Map-Farben (`maps.themes`).
 
 * `src/config/progression.json` – Münzen (`coins`), Kartenlevel und Upgrade-Kosten (`levels`, auch `costFactor` je Karte), Bot-Kartenlevel (`botLevels`), Helden und Fähigkeiten (`heroes`).
+* `src/config/audio.json` – Pegel, Busse, Begrenzer, Musik-Rendering, Startsound, Diagnose sowie Spielklänge und Mixer (`sfx`: Stimmengrenzen, Abstand, Prioritäten, Pegel, Zuordnung der Klangfamilien).
+* `src/config/effects.json` – Feuer- und Fass-Effekte: Partikelgrenzen und Schichten je Effekte-Qualität, Brandfleck-Dauer, Fassbogen.
+* Koboldfass in `cards.json`: `drop` (Basis-Flugzeit) und `dropFlight` (`min`, `max`, `nearDist`, `farDist`, `spawnDelay`).
 * `src/config/music.json` – Musik-Kits als Musterdaten (Tonart, Tempo, Akkorde, Melodien, Schlagzeug, Überblendzeit). `files` ist für spätere OGG-Dateien vorbereitet.
 * In `balance.json` steht unter `placementZone` die erweiterte Platzierungszone (Tiefe, Thron-Abstand, Gebäude erlaubt, Bot-Nutzung).
 

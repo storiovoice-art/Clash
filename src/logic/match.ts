@@ -27,6 +27,7 @@ import { Rng } from './rng';
 import { WaveDirector } from './survival';
 import { levelFactors, levelOf, scaledSpell, type CardLevels } from './progress/levels';
 import { getProgressionConfig, heroDef, type AbilityId } from './progress/progressionConfig';
+import { dropFlightTime, dropSpawnDelay } from './dropFlight';
 import { abilityBlock, executeAbility, type AbilityBlock } from './heroAbility';
 import type { CardDef, GameConfig, ModeDef, ModeId, PoisonDef, SpellDef, SpellEffect, TargetType, Team, UnitDef, Vec } from './types';
 
@@ -51,7 +52,9 @@ export type MatchEvent =
   | { type: 'attack'; id: number; targetId: number; melee: boolean }
   | { type: 'spellCast'; team: Team; cardId: string; x: number; y: number; radius: number; delay: number }
   | { type: 'spellHit'; team: Team; cardId: string; x: number; y: number; radius: number; effect: SpellEffect; duration: number }
-  | { type: 'drop'; team: Team; cardId: string; x: number; y: number; fromX: number; fromY: number; delay: number }
+  | { type: 'drop'; team: Team; cardId: string; x: number; y: number; fromX: number; fromY: number; delay: number; spawnDelay: number; at: number }
+  /** Einheiten springen aus dem geplatzten Fass */
+  | { type: 'dropSpawn'; team: Team; cardId: string; x: number; y: number; ids: number[] }
   | { type: 'dropLand'; team: Team; cardId: string; x: number; y: number }
   /** Geschoss mit Flächenschaden schlägt auf (nur für Klang und Anzeige) */
   | { type: 'impact'; team: Team; defId: string; x: number; y: number; radius: number }
@@ -110,6 +113,8 @@ interface PendingSpell {
   x: number;
   y: number;
   timer: number;
+  /** Fass: bereits geplatzt, timer läuft bis zum Erscheinen der Einheiten */
+  landed?: boolean;
   /** Kartenlevel beim Ausspielen */
   level: number;
 }
@@ -533,8 +538,9 @@ export class Match {
       // Fass fliegt vom eigenen Thronturm im Bogen zur Zielstelle
       const throne = this.entities.find((t) => t.kind === 'tower' && t.team === team && t.towerRole === 'throne');
       const from = throne ? { x: throne.x, y: throne.y } : this.arena.toLocal({ x: this.arena.width / 2, y: this.arena.height - 2 }, team);
-      this.pendingDrops.push({ team, card, x, y, timer: card.drop, level });
-      this.events.push({ type: 'drop', team, cardId: card.id, x, y, fromX: from.x, fromY: from.y, delay: card.drop });
+      const flight = dropFlightTime(card, from, { x, y });
+      this.pendingDrops.push({ team, card, x, y, timer: flight, level });
+      this.events.push({ type: 'drop', team, cardId: card.id, x, y, fromX: from.x, fromY: from.y, delay: flight, spawnDelay: dropSpawnDelay(card), at: this.time });
     } else {
       const spawned = this.spawnFormation(team, card.unit!, card.count ?? 1, x, y, { burrow: true, level, cardId: card.id });
       const hd = this.heroCards[team].has(card.id) ? heroDef(card.id) : null;
@@ -1031,13 +1037,22 @@ export class Match {
   /** Geworfene Fässer landen und setzen ihre Einheiten frei. */
   private updateDrops(dt: number): void {
     if (!this.pendingDrops.length) return;
+    const done: PendingSpell[] = [];
     for (const d of this.pendingDrops) {
       d.timer -= dt;
       if (d.timer > 0) continue;
-      this.events.push({ type: 'dropLand', team: d.team, cardId: d.card.id, x: d.x, y: d.y });
-      this.spawnFormation(d.team, d.card.unit!, d.card.count ?? 1, d.x, d.y, { deployDelay: 0.2, level: d.level, cardId: d.card.id });
+      if (!d.landed) {
+        // Fass platzt; die Einheiten springen nach einer kurzen Verzögerung heraus
+        this.events.push({ type: 'dropLand', team: d.team, cardId: d.card.id, x: d.x, y: d.y });
+        d.landed = true;
+        d.timer += dropSpawnDelay(d.card);
+        if (d.timer > 0) continue;
+      }
+      done.push(d);
+      const spawned = this.spawnFormation(d.team, d.card.unit!, d.card.count ?? 1, d.x, d.y, { deployDelay: 0.2, level: d.level, cardId: d.card.id });
+      this.events.push({ type: 'dropSpawn', team: d.team, cardId: d.card.id, x: d.x, y: d.y, ids: spawned.map((e) => e.id) });
     }
-    this.pendingDrops = this.pendingDrops.filter((d) => d.timer > 0);
+    if (done.length) this.pendingDrops = this.pendingDrops.filter((d) => !done.includes(d));
   }
 
   /** Einfache Kollisionsauflösung: Einheiten schieben sich auseinander und nicht durch Gebäude. */

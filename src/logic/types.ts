@@ -95,8 +95,20 @@ export interface CardDef {
   spell?: SpellDef;
   /** Platzierung (Standard: Zauber überall, sonst eigene Hälfte) */
   placement?: PlacementRule;
-  /** Flugzeit in Sekunden, wenn die Einheiten in einem Fass geworfen werden (Koboldfass) */
+  /** Flugzeit in Sekunden (Basis bei mittlerer Wurfweite), wenn die Einheiten in einem Fass geworfen werden (Koboldfass) */
   drop?: number;
+  /** Flugzeit abhängig von der Wurfweite und Verzögerung bis zum Erscheinen der Einheiten nach dem Platzen */
+  dropFlight?: DropFlightDef;
+}
+
+export interface DropFlightDef {
+  /** Flugzeit bei kurzer (nearDist) bzw. weiter (farDist) Wurfweite in Feldern; dazwischen linear */
+  min: number;
+  max: number;
+  nearDist: number;
+  farDist: number;
+  /** Sekunden zwischen Platzen und Erscheinen der Einheiten */
+  spawnDelay: number;
 }
 
 export interface Vec {

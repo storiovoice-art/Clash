@@ -45,14 +45,14 @@ describe('Platzierungsregeln', () => {
     expect(m.isValidPlacement(0, card('kanonenturm'), 9, 20)).toBe(true);
   });
 
-  it('Koboldfass fliegt etwa 1 s und setzt 3 bis 4 Kobolde frei', () => {
+  it('Koboldfass fliegt 1,3 bis 1,9 s und setzt 3 bis 4 Kobolde frei', () => {
     const m = newMatch();
     clearTowers(m);
     expect(play(m, 0, 'koboldfass', 4, 7).ok).toBe(true);
     expect(units(m, 'kobold')).toHaveLength(0);
-    run(m, 0.8);
+    run(m, 1.25);
     expect(units(m, 'kobold')).toHaveLength(0);
-    run(m, 0.4);
+    run(m, 0.95);
     const k = units(m, 'kobold', 0);
     expect(k.length).toBeGreaterThanOrEqual(3);
     expect(k.length).toBeLessThanOrEqual(4);
@@ -193,7 +193,7 @@ describe('Zustände', () => {
     for (let i = 0; m.unitCount() < max - 2; i++) m.spawnUnit(0, 'skelett', 2 + (i % 14), 20 + Math.floor(i / 14) * 0.8);
     // Koboldfass mit Platz für nur 2: es erscheinen nicht mehr Kobolde, als erlaubt
     expect(play(m, 0, 'koboldfass', 9, 8).ok).toBe(true);
-    run(m, 1.3);
+    run(m, 2.3);
     expect(units(m, 'kobold', 0)).toHaveLength(2);
     expect(m.unitCount()).toBe(max);
     // Feld voll: Einheiten-Karten werden abgelehnt, Klone entstehen nicht über die Grenze hinaus
@@ -324,7 +324,7 @@ describe('Konter (Simulation)', () => {
     if (c.drop) {
       // Fass landet direkt neben dem Turm
       expect(play(m, 1, attackerCard, g.x + g.radius + 1.2, g.y - 1).ok).toBe(true);
-      run(m, c.drop + 0.1);
+      run(m, (c.dropFlight?.max ?? c.drop) + (c.dropFlight?.spawnDelay ?? 0) + 0.1);
       list = m.entities.filter((e) => e.team === 1 && e.kind === 'unit');
     } else if (c.placement === 'anywhere') {
       expect(play(m, 1, attackerCard, g.x + g.radius + 1.2, g.y - 1).ok).toBe(true);
@@ -353,7 +353,7 @@ describe('Konter (Simulation)', () => {
       const c = card(id);
       if (c.drop || c.placement === 'anywhere') {
         expect(play(m, 1, id, g.x + g.radius + 1.2, g.y - 1).ok).toBe(true);
-        run(m, (c.drop ?? 1) + 0.2);
+        run(m, (c.dropFlight?.max ?? c.drop ?? 1) + (c.dropFlight?.spawnDelay ?? 0) + 0.2);
       } else m.spawnFormation(1, c.unit!, c.count ?? 1, g.x, 16);
       // sobald sichtbar: Skelettarmee daneben setzen
       for (let i = 0; i < 30 * 15 && m.entities.some((e) => e.team === 1 && e.kind === 'unit' && !isTargetable(e)); i++) run(m, 1 / 30);

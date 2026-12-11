@@ -9,6 +9,8 @@ import { FigureLayer } from '../figureLayer';
 import { setPageBackground } from '../menuUi';
 import { keepScreenOn, vibrate } from '../native';
 import type { SoundLookup } from '../../logic/audio/soundEvents';
+import { getEffectsConfig } from '../../logic/fx/fireParticles';
+import { kegFlightProgress } from '../../logic/dropFlight';
 import { musicStinger, playMatchSounds, playSound, setMusicIntense, setMusicScene, stopMatchSounds, unlockAudio } from '../sound';
 import { getMusicConfig } from '../../logic/music/musicConfig';
 import { loadSave, persist, type EffectsQuality } from '../storage';
@@ -146,6 +148,8 @@ export class BattleScene extends BaseScene {
   private towerViews = new Map<number, TowerView>();
   private projViews = new Map<number, Phaser.GameObjects.Image>();
   private spellMarkers: { img: Phaser.GameObjects.Image; until: number }[] = [];
+  /** Fässer im Flug: Position folgt der Spielzeit der Simulation (gleiche Landezeit wie die Logik) */
+  private kegs: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image; fx: number; fy: number; tx: number; ty: number; t0: number; t1: number }[] = [];
   private bars!: Phaser.GameObjects.Graphics;
   private overlay!: Phaser.GameObjects.Graphics;
   private zoneFlash: { g: Phaser.GameObjects.Graphics; t: number } | null = null;
@@ -258,6 +262,7 @@ export class BattleScene extends BaseScene {
     this.towerViews = new Map();
     this.projViews = new Map();
     this.spellMarkers = [];
+    this.kegs = [];
     this.handViews = [];
     this.crownTexts = [];
     this.selected = null;
@@ -1087,10 +1092,18 @@ export class BattleScene extends BaseScene {
           const ring = this.fxPool.get('fx_ring');
           const d = this.T * 2.2;
           ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(ev.team === 0 ? 0x5aa8ff : 0xff5a4a).setAlpha(0.8).setDepth(60);
-          this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
-          this.throwArc('proj_keg', ev.fromX, ev.fromY, ev.x, ev.y, ev.delay, this.T * 1.1, 3);
+          this.spellMarkers.push({ img: ring, until: ev.at + ev.delay });
+          const img = this.fxPool.get('proj_keg');
+          img.setDisplaySize(this.T * 1.15, this.T * 1.15 * (img.frame.height / img.frame.width)).setDepth(4500);
+          const shadow = this.fxPool.get('fx_circle');
+          shadow.setTint(0x000000).setAlpha(0.25).setDisplaySize(this.T * 0.8, this.T * 0.34).setDepth(95);
+          this.kegs.push({ img, shadow, fx: ev.fromX, fy: ev.fromY, tx: ev.x, ty: ev.y, t0: ev.at, t1: ev.at + ev.delay });
+          this.updateKegs(0);
           break;
         }
+        case 'dropSpawn':
+          this.figures.jumpOut(ev.ids, ev.x, ev.y);
+          break;
         case 'crash': {
           // Heißluftballon schlägt auf
           if (this.fx !== 'low') this.cameras.main.shake(160, this.fx === 'high' ? 0.005 : 0.0025);
@@ -1189,6 +1202,28 @@ export class BattleScene extends BaseScene {
   }
 
   /** Wurf im Bogen (Feldkoordinaten), Bild aus dem Pool. */
+  /** Fässer im Flug: höherer Bogen, Drehung, Funkenschweif; landen exakt zur Landezeit der Simulation. */
+  private updateKegs(dt: number): void {
+    if (!this.kegs.length) return;
+    const kc = getEffectsConfig().keg;
+    const now = this.match.time;
+    this.kegs = this.kegs.filter((k) => {
+      const p = kegFlightProgress(k.t0, k.t1, now);
+      if (p >= 1) {
+        this.fxPool.release(k.img);
+        this.fxPool.release(k.shadow);
+        return false;
+      }
+      const wx = k.fx + (k.tx - k.fx) * p;
+      const wy = k.fy + (k.ty - k.fy) * p;
+      const h = Math.sin(Math.PI * p) * kc.arcHeight;
+      k.img.setPosition(this.sx(wx), this.sy(wy) - h * this.T).setRotation(p * Math.PI * 2 * kc.spins);
+      k.shadow.setPosition(this.sx(wx), this.sy(wy) + this.T * 0.3).setAlpha(0.12 + 0.18 * (1 - Math.sin(Math.PI * p)));
+      if (dt > 0) this.figures.fire.sim.trail('keg', wx, wy, h, dt);
+      return true;
+    });
+  }
+
   private throwArc(tex: string, fx: number, fy: number, tx: number, ty: number, dur: number, size: number, height: number): void {
     const img = this.fxPool.get(tex);
     img.setDisplaySize(size, size * (img.frame.height / img.frame.width)).setDepth(4500);
@@ -1258,6 +1293,7 @@ export class BattleScene extends BaseScene {
 
     for (const e of m.entities) if (e.kind === 'tower') this.renderTower(e);
     this.figures.render(m, realDt);
+    this.updateKegs(realDt);
 
     // Geschosse
     const liveP = new Set<number>();

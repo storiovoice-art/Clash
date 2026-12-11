@@ -110,3 +110,18 @@ Alle Stücke aller Kits (Tests `tests/audioMusic.test.ts`): 0 übersteuerte Samp
   Angriffs- und Aufprallklänge). Effekte-Qualität „Niedrig“ wirkt wie Reduziert.
 * **Wiedergabe** (`src/game/audio/sfxPlayer.ts`): Puffer-Quelle → Lautstärke → Stereo-Position → Unterbus.
   Ketten aus einem Pool, alle Knoten werden nach dem Ende getrennt.
+
+## 6. Koboldfass und Feuer-Effekte
+
+* **Flugzeit:** `dropFlightTime` (`src/logic/dropFlight.ts`) linear zwischen 1,3 s (Wurfweite ≤ 6 Felder) und
+  1,9 s (≥ 26 Felder), 1,6 s bei mittlerer Weite; Kobolde erscheinen 0,25 s nach dem Platzen
+  (`dropSpawn`-Ereignis) und springen in 0,2 s heraus. Werte in `cards.json` (`dropFlight`). Die Anzeige
+  rechnet den Flug aus der Spielzeit der Simulation (`kegFlightProgress`) statt mit einem eigenen Tween:
+  Bild und Landung fallen in denselben Simulationsschritt. Der Bot nutzt dieselbe Spiellogik.
+* **Effekte:** `src/logic/fx/fireParticles.ts` (reine Rechnung, eigener Zufallsgenerator, vorbelegter Pool),
+  Anzeige `src/game/fireFxLayer.ts` (weicher Sprite-Atlas einmal vorgezeichnet, ein Bild je Pool-Platz).
+  Grenzen: insgesamt 60 / 260 / 520 Partikel, je Effekt 10 / 40 / 80 (Niedrig / Mittel / Hoch).
+* **Messung (Chromium, Software-Grafik):** 6 gleichzeitige Explosionen, wiederholt: Rechenzeit der
+  Effekt-Anzeige im Schnitt 0,31 ms pro Bild, höchstens 2,1 ms; Partikelzahl gedeckelt bei 520; nach
+  100 Explosionen keine weiteren Bildobjekte. Die Bildrate der Software-Grafik im Test (4–5 FPS) ist
+  unabhängig von den Effekten und nicht aussagekräftig für Geräte mit GPU.

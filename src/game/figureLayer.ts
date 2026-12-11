@@ -15,6 +15,9 @@ import type { AnimName, DeathFx, FigureDef } from './figures/types';
 import type { EffectsQuality } from './storage';
 
 /** Verbindung zur BattleScene (Koordinaten, Lebensbalken). */
+import { FireFxLayer } from './fireFxLayer';
+import { getEffectsConfig } from '../logic/fx/fireParticles';
+
 export interface FigureHost {
   T: number;
   sx(x: number): number;
@@ -158,6 +161,10 @@ interface ShotView {
   lastY: number;
   splash: number;
   big: boolean;
+  visual: string;
+  /** letzte Weltposition (Felder) für Einschlag-Effekte */
+  wx: number;
+  wy: number;
 }
 
 /** Wann der Partikel-Effekt des Todes einsetzt (Anteil der Tod-Animation). */
@@ -165,6 +172,7 @@ const DEATH_FX_AT: Record<DeathFx, number> = { bones: 0.3, slime: 0.6, debris: 0
 const MAX_PARTICLES: Record<EffectsQuality, number> = { low: 0, medium: 80, high: 170 };
 /** Ab hier gilt die Bildrate auf "Niedrig" als zu schwach (dann einfache Pose). */
 const LOW_FPS = 40;
+const JUMP_SECONDS = getEffectsConfig().keg.jumpSeconds;
 const LOW_FPS_SECONDS = 3.5;
 
 const FLAME_TINTS = [0xffd040, 0xffa020, 0xff7018, 0xff5010];
@@ -189,6 +197,10 @@ export class FigureLayer {
   private fhd: number;
   /** Einfache Pose statt Animation (automatisch bei zu niedriger Bildrate auf "Niedrig"). */
   simple = false;
+  /** Feuer- und Fass-Effekte (eigener Partikel-Pool mit Atlas) */
+  readonly fire: FireFxLayer;
+  /** Kobolde springen aus dem geplatzten Fass: Startpunkt und Zeit je Einheit */
+  private jumps = new Map<number, { t0: number; x: number; y: number }>();
 
   constructor(
     private scene: Phaser.Scene,
@@ -200,6 +212,7 @@ export class FigureLayer {
     this.bodyPool = new Pool(scene);
     this.fxPool = new Pool(scene);
     this.fhd = match.config.balance.match.firstHitDelayFactor;
+    this.fire = new FireFxLayer(scene, host, fx);
   }
 
   /** Größe wie bisher (Trefferflächen bleiben unverändert). */
@@ -241,6 +254,8 @@ export class FigureLayer {
       if (add) img.setBlendMode(Phaser.BlendModes.ADD);
       this.pulses.push({ img, x, y, t: 0, max, d0, d1, a0 });
     };
+    if (!this.simple && ev.ability === 'flammenring') this.fire.sim.explode('flamering', ev.x, ev.y, ev.radius);
+    if (!this.simple && ev.ability === 'feuerraserei') this.fire.sim.explode('frenzy', ev.x, ev.y, 1.2);
     switch (ev.ability) {
       case 'flammenring':
         pulse('fx_circle', d * 0.2, d, 0.45, 0.45, ring, true);
@@ -453,6 +468,18 @@ export class FigureLayer {
       const lift = e.flying ? T * 0.6 + Math.sin(now * 3 + v.off * 6) * T * 0.06 : 0;
       let x = cx;
       let y = cy - lift;
+      // Absprung aus dem Fass: vom Fass im Bogen zur eigenen Position
+      const jump = this.jumps.get(e.id);
+      if (jump) {
+        const k = (now - jump.t0) / JUMP_SECONDS;
+        if (k >= 1 || k < 0) this.jumps.delete(e.id);
+        else {
+          const jx = this.host.sx(jump.x);
+          const jy = this.host.sy(jump.y);
+          x = jx + (cx - jx) * k;
+          y = jy + (cy - jy) * k - Math.sin(Math.PI * k) * T * 0.9;
+        }
+      }
       // Zurückzucken bei Treffer (entgegen der Blickrichtung)
       const sinceHit = now - e.lastHitAt;
       if (sinceHit >= 0 && sinceHit < 0.14 && e.kind !== 'building') y += (e.team === 0 ? 1 : -1) * 3 * (1 - sinceHit / 0.14);
@@ -511,9 +538,16 @@ export class FigureLayer {
     this.updateCorpses(dt);
     this.updateShots(m, dt);
     this.updateParticles(dt);
+    this.fire.render(dt);
+  }
+
+  /** Einheiten springen aus dem geplatzten Fass (wx, wy = Mitte des Fasses). */
+  jumpOut(ids: number[], wx: number, wy: number): void {
+    for (const id of ids) this.jumps.set(id, { t0: this.match.time, x: wx, y: wy });
   }
 
   private releaseView(id: number, v: FigView): void {
+    this.jumps.delete(id);
     this.dropExtras(v);
     this.bodyPool.release(v.body);
     this.bodyPool.release(v.base);
@@ -599,6 +633,9 @@ export class FigureLayer {
 
   /** Effekte für Zauber, Landungen und Zustände (x, y in Feldern, radius in Feldern). */
   effect(kind: FxKind, wx: number, wy: number, radius = 1): void {
+    // Fass und Absturz: Feuer-/Fass-System (auch auf "Niedrig" in einfacher Variante)
+    if (kind === 'keg' && !this.simple) this.fire.sim.explode('keg', wx, wy, 1.1);
+    if (kind === 'crash' && !this.simple) this.fire.sim.explode('blast', wx, wy, Math.max(1, radius));
     if (this.fx === 'low' || this.simple) return;
     const T = this.host.T;
     const x = this.host.sx(wx);
@@ -611,9 +648,6 @@ export class FigureLayer {
         this.debris('fxp_stone', x, y + T * 0.2, this.amount(3, 5), T * 0.28, 0.9, 0x9a7a52);
         break;
       case 'keg':
-        this.particle('fx_ring', x, y + T * 0.2, T * 2.4, { life: 0.35, s0: 0.3, s1: 1, a0: 0.8, tint: 0x9ad860 });
-        this.debris('fxp_wood', x, y, this.amount(4, 7), T * 0.4, 1.2);
-        this.dust(x, y + T * 0.2, this.amount(4, 7), T * 1.6, 1.2);
         break;
       case 'ice':
         this.debris('fxp_ice', x, y, this.amount(5, 10), T * 0.4, 0.9);
@@ -656,9 +690,6 @@ export class FigureLayer {
         this.dust(x, y, this.amount(5, 9), d * 0.5, 1.4);
         break;
       case 'crash':
-        // Absturz des Heißluftballons: große Explosion am Boden
-        this.blast(x, y, d, 1.4);
-        this.debris('fxp_wood', x, y, this.amount(4, 7), T * 0.4, 1.3);
         break;
     }
   }
@@ -684,19 +715,6 @@ export class FigureLayer {
         depth: 4300,
       });
     }
-  }
-
-  /** Explosion (Bombe, Absturz): Feuerring, Flammen, Staub. */
-  private blast(x: number, y: number, d: number, power: number): void {
-    const T = this.host.T;
-    this.particle('fx_ring', x, y, d, { life: 0.35, s0: 0.3, s1: 1, a0: 0.9, tint: 0xff7a2a });
-    for (let i = 0, n = this.amount(4, 7); i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * d * 0.35;
-      this.particle('fxp_flame', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, T * 1.1 * power, { vz: 35, life: 0.35 + Math.random() * 0.15, s0: 0.6, s1: 1.3, a0: 0.95, tint: flameTint() });
-    }
-    this.dust(x, y, this.amount(3, 6), d * 0.7, 1.3 * power);
-    this.debris('fxp_stone', x, y, this.amount(1, 3), T * 0.25, power);
   }
 
   private watchFps(realDt: number): void {
@@ -989,10 +1007,12 @@ export class FigureLayer {
           shadow.setTint(0x000000).setAlpha(0.3).setDisplaySize(T * 0.5, T * 0.22).setDepth(95);
         }
         const [ox, oy] = this.muzzleOffset(this.byId.get(p.sourceId), kind);
-        s = { kind, img, shadow, d0: Math.max(0.01, dist), ox, oy, lastX: 0, lastY: 0, splash: p.splashRadius, big };
+        s = { kind, img, shadow, d0: Math.max(0.01, dist), ox, oy, lastX: 0, lastY: 0, splash: p.splashRadius, big, visual: p.visual, wx: p.x, wy: p.y };
         this.shots.set(p.id, s);
       }
       const prog = Math.max(0, Math.min(1, 1 - dist / s.d0));
+      s.wx = p.x;
+      s.wy = p.y;
       const gx = this.host.sx(p.x);
       const gy = this.host.sy(p.y);
       if (s.kind === 'dropbomb') {
@@ -1009,35 +1029,25 @@ export class FigureLayer {
         const y = gy + s.oy * (1 - prog) - h;
         s.img.setPosition(x, y).setRotation(s.img.rotation + dt * (s.kind === 'cannon' ? 0 : 9));
         s.shadow!.setPosition(gx, gy + T * 0.2).setAlpha(0.15 + 0.15 * (1 - Math.sin(Math.PI * prog)));
+        // Bombenfass: Zündfunken während des Flugs
+        if (s.kind === 'bomb' && !this.simple) this.fire.sim.trail('fuse', p.x + s.ox / T, p.y, (h - s.oy * (1 - prog)) / T + 0.3, dt);
         s.lastX = gx;
         s.lastY = gy;
       } else {
         const x = gx + s.ox * (1 - prog);
         const y = gy + (s.oy * (1 - prog) - T * 0.3 * prog);
         s.img.setPosition(x, y).setRotation(Math.atan2(p.ty - p.y, p.tx - p.x));
-        // Flammenspur vom Maul bis zur Flammenspitze (Giftkugel: grüne Spur)
+        // Giftkugel: grüne Spur; Feuer: Flammenschweif aus dem Feuer-System
         const poison = s.kind === 'poison';
-        if (poison) s.img.setRotation(s.img.rotation + dt * 6);
-        const n = dt > 0 ? this.amount(1, poison ? 2 : 3) : 0;
-        for (let i = 0; i < n; i++) {
-          const k = Math.random() * 0.5;
-          const px = x + (s.lastX ? (s.lastX - x) * k : 0);
-          const py = y + (s.lastY ? (s.lastY - y) * k : 0);
-          if (poison) {
+        if (poison) {
+          s.img.setRotation(s.img.rotation + dt * 6);
+          for (let i = 0, n = dt > 0 ? this.amount(1, 2) : 0; i < n; i++) {
+            const k = Math.random() * 0.5;
+            const px = x + (s.lastX ? (s.lastX - x) * k : 0);
+            const py = y + (s.lastY ? (s.lastY - y) * k : 0);
             this.particle('fxp_poison', px + (Math.random() - 0.5) * 6, py + (Math.random() - 0.5) * 6, T * 0.45, { vz: 10, life: 0.3, s0: 0.9, s1: 0.3, a0: 0.8 });
-            continue;
           }
-          this.particle('fxp_flame', px + (Math.random() - 0.5) * 6, py + (Math.random() - 0.5) * 6, T * (s.big ? 0.9 : 0.65), {
-            vx: (Math.random() - 0.5) * 30,
-            vy: (Math.random() - 0.5) * 30,
-            vz: 20,
-            life: 0.22 + Math.random() * 0.12,
-            s0: 0.9,
-            s1: 0.3,
-            a0: 0.9,
-            tint: flameTint(),
-          });
-        }
+        } else if (!this.simple) this.fire.sim.trail('fire', (x - this.host.sx(0)) / T, p.y, Math.max(0, (gy - y) / T), dt);
         s.lastX = x;
         s.lastY = y;
       }
@@ -1052,40 +1062,17 @@ export class FigureLayer {
   }
 
   private impact(s: ShotView): void {
-    if (this.fx === 'low' || this.simple || !s.lastX) return;
+    if (this.simple || !s.lastX) return;
+    // Feuer und Bomben: geschichtete Explosion (auch auf "Niedrig" in einfacher Variante)
+    if (s.kind === 'fire' || s.kind === 'bomb' || s.kind === 'dropbomb') {
+      const style = s.kind === 'bomb' ? 'bomb' : s.kind === 'dropbomb' ? 'blast' : s.visual === 'magier' ? 'fireball' : 'breath';
+      this.fire.sim.explode(style, s.wx, s.wy, Math.max(0.5, s.splash));
+      return;
+    }
+    if (this.fx === 'low') return;
     const { T } = this.host;
     const d = Math.max(T, s.splash * 2 * T);
-    if (s.kind === 'fire') {
-      // Flächenschaden sichtbar: Flammenring in Größe des Wirkungsbereichs
-      this.particle('fx_ring', s.lastX, s.lastY, d, { life: 0.32, s0: 0.35, s1: 1, a0: 0.9, tint: 0xff6a1a });
-      const n = this.amount(3, 6);
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() * d * 0.4;
-        this.particle('fxp_flame', s.lastX + Math.cos(a) * r, s.lastY + Math.sin(a) * r * 0.6, T * (s.big ? 1.1 : 0.8), {
-          vz: 25 + Math.random() * 25,
-          life: 0.3 + Math.random() * 0.15,
-          s0: 0.6,
-          s1: 1.2,
-          a0: 0.9,
-          tint: flameTint(),
-        });
-      }
-      const e = this.amount(3, 6);
-      for (let i = 0; i < e; i++) {
-        const a = Math.random() * Math.PI * 2;
-        this.particle('fxp_flame', s.lastX, s.lastY, T * 0.22, {
-          vx: Math.cos(a) * 70,
-          vy: Math.sin(a) * 35,
-          vz: 60 + Math.random() * 60,
-          g: 200,
-          life: 0.45,
-          s0: 1,
-          s1: 0.4,
-          tint: 0xffb030,
-        });
-      }
-    } else if (s.kind === 'poison') {
+    if (s.kind === 'poison') {
       // Giftwolke in Größe des Wirkungsbereichs
       this.particle('fx_ring', s.lastX, s.lastY, d, { life: 0.35, s0: 0.35, s1: 1, a0: 0.85, tint: 0x7be04a });
       for (let i = 0, n = this.amount(3, 6); i < n; i++) {
@@ -1093,19 +1080,6 @@ export class FigureLayer {
         const r = Math.random() * d * 0.4;
         this.particle('fxp_poison', s.lastX + Math.cos(a) * r, s.lastY + Math.sin(a) * r * 0.6, T * 0.8, { vz: 15, life: 0.5, s0: 0.6, s1: 1.3, a0: 0.8 });
       }
-    } else if (s.kind === 'bomb') {
-      // Bombenfass explodiert
-      this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, d, { life: 0.3, s0: 0.35, s1: 1, a0: 0.85, tint: 0xff8a2a });
-      for (let i = 0, n = this.amount(3, 5); i < n; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() * d * 0.35;
-        this.particle('fxp_flame', s.lastX + Math.cos(a) * r, s.lastY + Math.sin(a) * r * 0.6, T * 0.9, { vz: 30, life: 0.3, s0: 0.6, s1: 1.2, a0: 0.9, tint: flameTint() });
-      }
-      this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 4), T * 1.4, 1.1);
-      this.debris('fxp_wood', s.lastX, s.lastY + T * 0.2, this.amount(1, 3), T * 0.3, 1);
-    } else if (s.kind === 'dropbomb') {
-      // Ballonbombe: große Explosion
-      this.blast(s.lastX, s.lastY + T * 0.2, d, 1);
     } else if (s.kind === 'cannon') {
       this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, T * 1.1, { life: 0.25, s0: 0.4, s1: 1, a0: 0.6, tint: 0xd8c8a0 });
       this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 3), T * 1.1, 0.9);
@@ -1125,5 +1099,7 @@ export class FigureLayer {
     this.shots.clear();
     this.zoneImgs = [];
     this.pulses = [];
+    this.fire.destroy();
+    this.jumps.clear();
   }
 }
