@@ -82,6 +82,9 @@ export class SettingsScene extends MenuBase {
       label(ry, 'Vibration');
       toggle(this, ctrlX - 46, ry, st.vibration, (v) => commit((s) => (s.vibration = v)));
       ry += ROW;
+      label(ry, 'Startsound', 'Kurzer Klang beim Spielstart');
+      toggle(this, ctrlX - 46, ry, st.startSound, (v) => commit((s) => (s.startSound = v)));
+      ry += ROW;
       label(ry, 'Audio-Diagnose anzeigen', 'Zustand, Stimmen, Spitzen, Aussetzer');
       toggle(this, ctrlX - 46, ry, st.audioDiagnostics, (v) => commit((s) => (s.audioDiagnostics = v)));
       return ry + 30 - top;

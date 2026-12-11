@@ -6,7 +6,7 @@ import { textureTasks } from '../icons';
 import { figureTasks } from '../figures/bake';
 import { emoteTasks } from '../emotes/emoteBake';
 import { loadSave } from '../storage';
-import { musicLoadProgress, prepareMusic, pumpMusic } from '../sound';
+import { introReady, musicLoadProgress, playStartSound, prepareMusic, pumpMusic, renderIntro } from '../sound';
 import { mtxt, setPageBackground } from '../menuUi';
 import { H, RENDER_SCALE, W } from '../ui';
 
@@ -26,6 +26,9 @@ export class LoadingScene extends Phaser.Scene {
   private tip!: Phaser.GameObjects.Text;
   private tipOrder: number[] = [];
   private tipIndex = 0;
+  /** Startsound: angefragt, und bis wann der Ladebildschirm mindestens bleibt */
+  private introAsked = false;
+  private minUntil = 0;
 
   constructor() {
     super('Loading');
@@ -41,6 +44,8 @@ export class LoadingScene extends Phaser.Scene {
     this.finished = false;
     this.done = 0;
     this.shown = 0;
+    this.introAsked = false;
+    this.minUntil = this.startTime + MIN_SHOW_MS;
 
     // Hintergrund: schlichter Verlauf (sofort verfügbar)
     const g = this.add.graphics();
@@ -114,8 +119,17 @@ export class LoadingScene extends Phaser.Scene {
   }
 
   update(): void {
-    // Echte Arbeit portionsweise erledigen
     const t0 = performance.now();
+    // Zuerst nur den Startsound rendern und sofort abspielen; der Ladebildschirm bleibt mindestens so lange
+    if (!this.introAsked) {
+      renderIntro(FRAME_BUDGET_MS);
+      if (!introReady()) return;
+      this.introAsked = true;
+      void playStartSound().then((secs) => {
+        if (secs > 0) this.minUntil = Math.max(this.minUntil, performance.now() + secs * 1000);
+      });
+    }
+    // Echte Arbeit portionsweise erledigen
     while (this.done < this.tasks.length && performance.now() - t0 < FRAME_BUDGET_MS) {
       this.tasks[this.done]();
       this.done++;
@@ -130,7 +144,7 @@ export class LoadingScene extends Phaser.Scene {
     this.drawBar(this.shown);
     this.pct.setText(this.shown >= 1 ? 'Bereit' : `Lädt … ${Math.round(this.shown * 100)} %`);
 
-    if (!this.finished && this.shown >= 1 && performance.now() - this.startTime >= MIN_SHOW_MS) {
+    if (!this.finished && this.introAsked && this.shown >= 1 && performance.now() >= this.minUntil) {
       this.finished = true;
       const cam = this.cameras.main;
       cam.fadeOut(380, 5, 8, 23);

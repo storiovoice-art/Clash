@@ -1,3 +1,4 @@
+import { audioDiagnostics } from './game/sound';
 import Phaser from 'phaser';
 import { LoadingScene } from './game/scenes/LoadingScene';
 import { BackgroundScene } from './game/scenes/BackgroundScene';
@@ -92,3 +93,4 @@ document.addEventListener('visibilitychange', () => {
 
 // Für automatische Browser-Tests
 (window as unknown as { __game: Phaser.Game }).__game = game;
+(window as unknown as { __audio: () => ReturnType<typeof audioDiagnostics> }).__audio = audioDiagnostics;

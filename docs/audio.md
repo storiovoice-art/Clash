@@ -61,3 +61,22 @@ Musik selbst war es nicht.
 
 Alle Stücke aller Kits (Tests `tests/audioMusic.test.ts`): 0 übersteuerte Samples, 0 Klick-Sprünge,
 0 NaN, Spitzen zwischen −6 und −20 dBFS, Schleifennaht gleich der durchgehenden Wiedergabe.
+
+## 4. Startsound und Autoplay
+
+* Jedes Kit hat einen eigenen Startsound (2–3 s, `intro` in `src/config/music.json`): Burghalle Pauke,
+  Blechfanfare und Streicherakkord; Taverne Lautenakkord mit Flötenmotiv; Katakomben tiefe Glocke mit
+  Orgelakkord; Eisen und Feuer Trommelschläge mit Fanfare.
+* Ablauf: Im Ladebildschirm wird zuerst nur der Startsound gerendert und sofort gespielt; danach rendert der
+  Ladebalken die Menümusik. Der Ladebildschirm bleibt mindestens so lange wie der Startsound (höchstens 3 s).
+  Sobald das Menü erscheint, blendet der Startsound in 0,8 s in die Menümusik über.
+* Nur beim Kaltstart (`StartSoundGate`), nicht bei Rückkehr aus dem Hintergrund oder Menüwechseln, nicht bei
+  Kit „Aus“, Musik-Lautstärke 0 oder ausgeschalteter Einstellung „Startsound“.
+* **Autoplay auf Android:** Capacitor stellt die WebView bereits mit
+  `setMediaPlaybackRequiresUserGesture(false)` ein (`Bridge.java`); `MainActivity` setzt es zusätzlich
+  ausdrücklich. Damit darf der Audio-Kontext ohne Berührung starten. In Chromium mit erzwungener
+  Gesten-Regel (`--autoplay-policy=user-gesture-required`) lief der Kontext im Test ebenfalls. Bleibt er auf
+  einem Gerät trotzdem gesperrt, wartet das Spiel höchstens 0,4 s; danach entfällt der Startsound still
+  (Diagnose: „Startsound: blockiert“), und die Menümusik beginnt bei der ersten Berührung.
+* Hinweis: Die Musik-Lautstärke steht in neuen Spielständen weiterhin auf 0 (Verhalten seit Version 0.1).
+  Der Startsound folgt der Musik-Lautstärke und ist dann nicht zu hören.

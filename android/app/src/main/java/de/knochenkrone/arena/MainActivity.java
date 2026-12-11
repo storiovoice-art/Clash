@@ -14,6 +14,8 @@ public class MainActivity extends BridgeActivity {
         // Eigenes Plugin: Bildschirm-an wird je nach Einstellung im Match geschaltet
         registerPlugin(KeepScreenPlugin.class);
         super.onCreate(savedInstanceState);
+        // Audio darf ohne erste Berührung starten (Startsound im Ladebildschirm)
+        if (getBridge() != null) getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         enterImmersive();
     }
 

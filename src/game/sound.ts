@@ -3,6 +3,8 @@
 // (audio/musicLibrary.ts), gesteuert vom MusicDirector. Lautstärken für Musik und Effekte getrennt.
 import { MusicDirector, type MusicScene } from '../logic/music/director';
 import { KIT_OFF, type StingerKind } from '../logic/music/musicConfig';
+import { StartSoundGate } from '../logic/audio/startSound';
+import { getAudioConfig } from '../logic/audio/audioConfig';
 import { DEFAULT_MUSIC_KIT } from '../logic/progress/progressState';
 import { AudioEngine, type AudioDiagnostics, type SfxBus } from './audio/engine';
 import { MusicLibrary } from './audio/musicLibrary';
@@ -161,6 +163,40 @@ export function musicLoadProgress(): number {
 export function prepareMusic(): void {
   if (!audioEngine() || !musicWanted()) return;
   library!.want(kitId(), ['intro', 'menu']);
+}
+
+// ---------- Startsound ----------
+
+const startGate = new StartSoundGate();
+
+/** Ist der Startsound des gewählten Kits gerendert (bzw. nicht nötig)? */
+export function introReady(): boolean {
+  if (!library || !musicWanted() || !loadSave().settings.startSound) return true;
+  return library.ready(kitId(), 'intro');
+}
+
+/** Rendert nur den Startsound (zuerst, damit er sofort bereit ist). */
+export function renderIntro(budgetMs: number): void {
+  if (!library || !musicWanted() || !loadSave().settings.startSound) return;
+  library.pump(budgetMs);
+}
+
+/**
+ * Startsound zu Beginn des Ladebildschirms (nur beim Kaltstart). Wartet kurz, ob der Audio-Kontext ohne
+ * Berührung startet; bleibt er gesperrt, entfällt der Startsound still (Menümusik ab der ersten Berührung).
+ * Liefert die Länge in Sekunden (0 = kein Startsound).
+ */
+export async function playStartSound(): Promise<number> {
+  const e = audioEngine();
+  if (!e || !library || !director) return 0;
+  const s = loadSave().settings;
+  if (e.ctx.state !== 'running') {
+    await Promise.race([e.ctx.resume().catch(() => undefined), new Promise((r) => window.setTimeout(r, getAudioConfig().intro.unlockWaitMs))]);
+  }
+  const ok = startGate.decide({ enabled: s.startSound, kit: kitId(), musicVolume: s.musicVolume, contextState: e.ctx.state, ready: library.ready(kitId(), 'intro') });
+  e.introState = startGate.last ?? '–';
+  if (!ok || !director.playIntro()) return 0;
+  return Math.min(getAudioConfig().intro.maxSeconds, library.duration(kitId(), 'intro'));
 }
 
 /** Menü (auch Ladebildschirm), Kampf oder Ergebnis. */
