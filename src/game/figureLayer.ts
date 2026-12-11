@@ -94,9 +94,9 @@ const ABILITY_COLORS: Record<string, [number, number]> = {
 };
 
 /** Zusätzliche Effekte für Zauber und Zustände (Weltkoordinaten in Feldern). */
-export type FxKind = 'emerge' | 'keg' | 'ice' | 'lightning' | 'clone' | 'reveal';
+export type FxKind = 'emerge' | 'keg' | 'ice' | 'lightning' | 'clone' | 'reveal' | 'arrows' | 'crash';
 
-type ShotKind = 'fire' | 'stone' | 'poison' | 'bomb' | 'cannon';
+type ShotKind = 'fire' | 'stone' | 'poison' | 'bomb' | 'cannon' | 'dropbomb';
 const ARC_SHOTS: ReadonlySet<ShotKind> = new Set(['stone', 'bomb', 'cannon']);
 const SHOT_OF: Record<string, ShotKind> = {
   babydrache: 'fire',
@@ -106,6 +106,7 @@ const SHOT_OF: Record<string, ShotKind> = {
   hexe: 'poison',
   schwarzskelett: 'bomb',
   kanonenturm: 'cannon',
+  heissluftballon: 'dropbomb',
 };
 const SHOT_TEX: Record<ShotKind, string> = {
   fire: 'proj_fire',
@@ -113,6 +114,7 @@ const SHOT_TEX: Record<ShotKind, string> = {
   poison: 'proj_poison',
   bomb: 'proj_bombbarrel',
   cannon: 'proj_cannonball',
+  dropbomb: 'proj_balloonbomb',
 };
 
 interface Corpse {
@@ -643,7 +645,58 @@ export class FigureLayer {
       case 'reveal':
         this.particle('fx_ring', x, y, T * 1.6, { life: 0.35, s0: 0.4, s1: 1.1, a0: 0.7, tint: 0xdfe9f2 });
         break;
+      case 'arrows':
+        // Pfeilhagel schlägt ein: steckende Pfeile und Staub im ganzen Kreis
+        for (let i = 0, n = this.amount(8, 14); i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * d * 0.45;
+          this.particle('fx_arrow', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8 - T * 0.25, T * 0.6, { life: 0.7 + Math.random() * 0.3, ground: true });
+        }
+        this.particle('fx_ring', x, y, d, { life: 0.3, s0: 0.6, s1: 1, a0: 0.6, tint: 0xc8a060 });
+        this.dust(x, y, this.amount(5, 9), d * 0.5, 1.4);
+        break;
+      case 'crash':
+        // Absturz des Heißluftballons: große Explosion am Boden
+        this.blast(x, y, d, 1.4);
+        this.debris('fxp_wood', x, y, this.amount(4, 7), T * 0.4, 1.3);
+        break;
     }
+  }
+
+  /** Pfeilhagel im Anflug: Pfeile fallen gestaffelt vom Himmel und treffen nach delay Sekunden. */
+  arrowVolley(wx: number, wy: number, radius: number, delay: number): void {
+    if (this.fx === 'low' || this.simple || delay <= 0) return;
+    const T = this.host.T;
+    const x = this.host.sx(wx);
+    const y = this.host.sy(wy);
+    const d = radius * 2 * T;
+    for (let i = 0, n = this.amount(12, 20); i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * d * 0.45;
+      const life = delay * (0.7 + Math.random() * 0.3);
+      const h = T * (6 + Math.random() * 3);
+      this.particle('fx_arrow', x + Math.cos(a) * r - T * 0.8, y + Math.sin(a) * r * 0.8, T * 0.7, {
+        z: h,
+        vz: -h / life,
+        vx: (T * 0.8) / life,
+        life,
+        a0: 1,
+        depth: 4300,
+      });
+    }
+  }
+
+  /** Explosion (Bombe, Absturz): Feuerring, Flammen, Staub. */
+  private blast(x: number, y: number, d: number, power: number): void {
+    const T = this.host.T;
+    this.particle('fx_ring', x, y, d, { life: 0.35, s0: 0.3, s1: 1, a0: 0.9, tint: 0xff7a2a });
+    for (let i = 0, n = this.amount(4, 7); i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * d * 0.35;
+      this.particle('fxp_flame', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, T * 1.1 * power, { vz: 35, life: 0.35 + Math.random() * 0.15, s0: 0.6, s1: 1.3, a0: 0.95, tint: flameTint() });
+    }
+    this.dust(x, y, this.amount(3, 6), d * 0.7, 1.3 * power);
+    this.debris('fxp_stone', x, y, this.amount(1, 3), T * 0.25, power);
   }
 
   private watchFps(realDt: number): void {
@@ -928,7 +981,7 @@ export class FigureLayer {
         const big = p.visual === 'drache' || p.visual === 'magier';
         const img = this.fxPool.get(p.visual === 'magier' ? 'proj_fireball' : SHOT_TEX[kind]);
         const sz =
-          kind === 'stone' ? T * 0.7 : kind === 'bomb' ? T * 0.6 : kind === 'cannon' ? T * 0.42 : kind === 'poison' ? T * 0.5 : T * (big ? 0.85 : 0.6);
+          kind === 'stone' ? T * 0.7 : kind === 'bomb' ? T * 0.6 : kind === 'dropbomb' ? T * 0.55 : kind === 'cannon' ? T * 0.42 : kind === 'poison' ? T * 0.5 : T * (big ? 0.85 : 0.6);
         img.setDisplaySize(sz, sz).setDepth(4000);
         let shadow: Phaser.GameObjects.Image | null = null;
         if (ARC_SHOTS.has(kind)) {
@@ -942,7 +995,14 @@ export class FigureLayer {
       const prog = Math.max(0, Math.min(1, 1 - dist / s.d0));
       const gx = this.host.sx(p.x);
       const gy = this.host.sy(p.y);
-      if (ARC_SHOTS.has(s.kind)) {
+      if (s.kind === 'dropbomb') {
+        // Ballonbombe: fällt vom Korb senkrecht auf das Ziel
+        const x = gx + s.ox * (1 - prog);
+        const y = gy + s.oy * (1 - prog * prog);
+        s.img.setPosition(x, y).setRotation(Math.sin(prog * 6) * 0.25);
+        s.lastX = gx;
+        s.lastY = gy;
+      } else if (ARC_SHOTS.has(s.kind)) {
         const hMax = s.kind === 'cannon' ? Math.min(0.8, s.d0 * 0.1) : Math.min(3, s.d0 * 0.35);
         const h = Math.sin(Math.PI * prog) * hMax * T;
         const x = gx + s.ox * (1 - prog);
@@ -1043,6 +1103,9 @@ export class FigureLayer {
       }
       this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 4), T * 1.4, 1.1);
       this.debris('fxp_wood', s.lastX, s.lastY + T * 0.2, this.amount(1, 3), T * 0.3, 1);
+    } else if (s.kind === 'dropbomb') {
+      // Ballonbombe: große Explosion
+      this.blast(s.lastX, s.lastY + T * 0.2, d, 1);
     } else if (s.kind === 'cannon') {
       this.particle('fx_ring', s.lastX, s.lastY + T * 0.2, T * 1.1, { life: 0.25, s0: 0.4, s1: 1, a0: 0.6, tint: 0xd8c8a0 });
       this.dust(s.lastX, s.lastY + T * 0.2, this.amount(2, 3), T * 1.1, 0.9);

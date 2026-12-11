@@ -20,6 +20,15 @@ import { magier } from './magier';
 import { rammbock } from './rammbock';
 import { riese } from './riese';
 import { schwarzskelett } from './schwarzskelett';
+import { sigmarider } from './sigmarider';
+import { riesenkobold } from './riesenkobold';
+import { samurai } from './samurai';
+import { heissluftballon } from './heissluftballon';
+import { bogenschuetzin } from './bogenschuetzin';
+import { speerwerfer } from './speerwerfer';
+import { schildwache } from './schildwache';
+import { greif } from './greif';
+import { luftabwehrturm } from './luftabwehrturm';
 import type { FigureDef } from './types';
 
 export const FIGURES: Record<string, FigureDef> = {
@@ -43,6 +52,15 @@ export const FIGURES: Record<string, FigureDef> = {
   rammbock,
   riese,
   schwarzskelett,
+  sigmarider,
+  riesenkobold,
+  samurai,
+  heissluftballon,
+  bogenschuetzin,
+  speerwerfer,
+  schildwache,
+  greif,
+  luftabwehrturm,
 };
 
 export function figureFor(unitId: string): FigureDef | undefined {

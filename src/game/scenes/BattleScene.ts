@@ -1029,6 +1029,11 @@ export class BattleScene extends BaseScene {
           const potion = POTIONS[this.match.card(ev.cardId).icon];
           ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(potion?.color ?? 0xffa030).setAlpha(0.8).setDepth(60);
           this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
+          if (this.match.card(ev.cardId).icon === 'arrowrain') {
+            // Pfeilhagel: Pfeile fallen gestaffelt vom Himmel
+            this.figures.arrowVolley(ev.x, ev.y, ev.radius, ev.delay);
+            break;
+          }
           if (potion) {
             // Trank-Flasche fliegt im Bogen vom eigenen Thronturm
             const from = this.throneOf(ev.team);
@@ -1051,13 +1056,15 @@ export class BattleScene extends BaseScene {
         case 'spellHit': {
           playSound('spell');
           const potion = POTIONS[this.match.card(ev.cardId).icon];
-          const lightning = ev.cardId !== 'flammentopf' && ev.effect === 'damage';
+          const arrows = this.match.card(ev.cardId).icon === 'arrowrain';
+          const lightning = ev.cardId !== 'flammentopf' && !arrows && ev.effect === 'damage';
           if (this.fx !== 'low' && (ev.effect === 'damage' || ev.effect === 'freeze')) this.cameras.main.shake(120, this.fx === 'high' ? 0.004 : 0.002);
           const f = this.fxPool.get('fx_circle');
           const d = ev.radius * 2 * this.T;
-          f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(potion?.color ?? 0xff8020).setAlpha(0.85).setDepth(4400);
+          f.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d * 0.5, d * 0.5).setTint(potion?.color ?? (arrows ? 0xc8a060 : 0xff8020)).setAlpha(0.85).setDepth(4400);
           this.tweens.add({ targets: f, displayWidth: d, displayHeight: d, alpha: 0, duration: 380, onComplete: () => this.fxPool.release(f) });
           if (lightning) this.lightning(ev.x, ev.y, ev.radius);
+          if (arrows) this.figures.effect('arrows', ev.x, ev.y, ev.radius);
           if (ev.effect === 'freeze') this.figures.effect('ice', ev.x, ev.y, ev.radius);
           if (ev.effect === 'clone') this.figures.effect('clone', ev.x, ev.y, ev.radius);
           break;
@@ -1069,6 +1076,14 @@ export class BattleScene extends BaseScene {
           ring.setPosition(this.sx(ev.x), this.sy(ev.y)).setDisplaySize(d, d).setTint(ev.team === 0 ? 0x5aa8ff : 0xff5a4a).setAlpha(0.8).setDepth(60);
           this.spellMarkers.push({ img: ring, until: this.match.time + ev.delay });
           this.throwArc('proj_keg', ev.fromX, ev.fromY, ev.x, ev.y, ev.delay, this.T * 1.1, 3);
+          break;
+        }
+        case 'crash': {
+          // Heißluftballon schlägt auf
+          playSound('tower');
+          if (this.fx !== 'low') this.cameras.main.shake(160, this.fx === 'high' ? 0.005 : 0.0025);
+          this.puff(ev.x, ev.y, 0xff8a3a, false, 1.6, false);
+          this.figures.effect('crash', ev.x, ev.y, ev.radius);
           break;
         }
         case 'dropLand':
@@ -1242,9 +1257,14 @@ export class BattleScene extends BaseScene {
       if (!img) {
         let tex = 'proj_tower';
         if (p.visual === 'armbrustschuetzin' || p.visual === 'armbrustschuetze' || p.visual === 'knochenturm') tex = 'proj_bolt';
+        else if (p.visual === 'bogenschuetzin') tex = 'proj_arrow';
+        else if (p.visual === 'speerwerfer') tex = 'proj_spear';
+        else if (p.visual === 'luftabwehrturm') tex = 'proj_flak';
         img = this.projPool.get(tex);
         const s = this.T * 0.5;
-        img.setDisplaySize(s, s).setDepth(4000);
+        if (tex === 'proj_spear') img.setDisplaySize(s * 1.6, s * 0.55).setDepth(4000);
+        else img.setDisplaySize(s, s).setDepth(4000);
+        if (tex === 'proj_flak') img.setBlendMode(Phaser.BlendModes.ADD);
         if (tex === 'proj_tower') img.setTint(p.team === 0 ? 0x9cd0ff : 0xffb0a0);
         this.projViews.set(p.id, img);
       }

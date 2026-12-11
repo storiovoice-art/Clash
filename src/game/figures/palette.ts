@@ -52,6 +52,17 @@ export const PALETTE: Record<string, string> = {
   goblinDark: '#4f8a2c',
   bat: '#4b3a5e',
   batWing: '#6d5288',
+  // Stufe 8
+  horse: '#8a5a36',
+  horseDark: '#5c3a22',
+  mane: '#2e2018',
+  lacquer: '#2a2430',
+  balloon: '#f2e2b8',
+  griffin: '#c89a4e',
+  griffinDark: '#8a6630',
+  feather: '#f4efe2',
+  beak: '#f0b43a',
+  flak: '#ff9a3a',
 };
 
 /** Teamfarben: Spieler blau, Gegner rot (wie Türme und Lebensbalken). */

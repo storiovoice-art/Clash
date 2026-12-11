@@ -455,6 +455,98 @@ export function effectTextures(scene: Phaser.Scene): void {
     c.arc(13, 13, 3.5, 0, Math.PI * 2);
     c.fill();
   });
+  // ---------- Stufe 8: Pfeile, Speer, Flak, Ballonbombe ----------
+  // Fallender Pfeil (Pfeilhagel), Spitze nach unten
+  solid('fx_arrow', 12, 44, (c) => {
+    c.strokeStyle = resolveColor('woodDark', 0);
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(6, 4);
+    c.lineTo(6, 34);
+    c.stroke();
+    c.fillStyle = '#d04a3a';
+    c.beginPath();
+    c.moveTo(6, 10);
+    c.lineTo(1, 2);
+    c.lineTo(6, 5);
+    c.lineTo(11, 2);
+    c.closePath();
+    c.fill();
+    c.lineWidth = 1.4;
+    c.strokeStyle = outline;
+    c.fillStyle = resolveColor('metal', 0);
+    c.beginPath();
+    c.moveTo(2, 32);
+    c.lineTo(6, 43);
+    c.lineTo(10, 32);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  });
+  // Pfeil der Bogenschützin (zeigt nach rechts, wird in Flugrichtung gedreht)
+  canvasTex(scene, 'proj_arrow', 32, 32, (c) => {
+    c.strokeStyle = resolveColor('woodDark', 0);
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(3, 16);
+    c.lineTo(25, 16);
+    c.stroke();
+    c.fillStyle = resolveColor('metal', 0);
+    c.beginPath();
+    c.moveTo(24, 12);
+    c.lineTo(31, 16);
+    c.lineTo(24, 20);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#e8e0d0';
+    c.beginPath();
+    c.moveTo(7, 16);
+    c.lineTo(2, 11);
+    c.lineTo(4, 16);
+    c.lineTo(2, 21);
+    c.closePath();
+    c.fill();
+  });
+  canvasTex(scene, 'proj_spear', 48, 16, (c) => {
+    c.strokeStyle = resolveColor('wood', 0);
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(2, 8);
+    c.lineTo(38, 8);
+    c.stroke();
+    c.fillStyle = resolveColor('metal', 0);
+    c.strokeStyle = outline;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(36, 4);
+    c.lineTo(47, 8);
+    c.lineTo(36, 12);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  });
+  blob('proj_flak', 32, 'rgba(255,250,210,1)', 'rgba(255,140,40,0)');
+  solid('proj_balloonbomb', 28, 32, (c) => {
+    c.fillStyle = resolveColor('black', 0);
+    c.beginPath();
+    c.arc(14, 19, 10, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.beginPath();
+    c.arc(10, 15, 3, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = resolveColor('rope', 0);
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(16, 9);
+    c.lineTo(20, 3);
+    c.stroke();
+    c.fillStyle = resolveColor('fire', 0);
+    c.beginPath();
+    c.arc(21, 3, 2.6, 0, Math.PI * 2);
+    c.fill();
+  });
   // Trank-Flaschen (je Zauber eigene Farbe)
   const bottle = (key: string, liquid: string) =>
     solid(key, 32, 40, (c) => {
