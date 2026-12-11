@@ -49,6 +49,12 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 
 **Neues Emote oder neue Nachricht:** Alle Werte (Abklingzeit, Blasen, Positionen, Bot-Verhalten, Persönlichkeiten) und die Liste der Emotes und Nachrichten stehen in `src/config/chat.json`. Eine Nachricht braucht nur einen Eintrag dort (Text, Kategorie, Farbe). Ein Emote braucht zusätzlich seine Figur-Daten in `src/game/emotes/` (Grundfigur + Zusatzteile + Keyframes) und einen Eintrag in `src/game/emotes/index.ts`. Das Panel ordnet neue Einträge automatisch an.
 
+## Neue Karten und Emote-Slots (ab Version 0.8)
+
+* **12 neue Karten** (siehe Kartentabelle), alle mit Kartenlevel, Upgrades, eigenen animierten Figuren und Effekten (Pfeilhagel, Ballonbomben, Ballonabsturz). Bot-Decks, Arenen, Turniere, Zufalls-Deck und Überlebens-Wellen nutzen sie.
+* **31 Emotes**, davon 17 neue mit den neuen Figuren. Alle sind von Anfang an verfügbar.
+* **Hauptmenü → Emotes:** oben 8 Slots, darunter alle Emotes mit Vorschau-Animation. Slot antippen, dann ein Emote: Es wird ausgerüstet; ist es schon in einem anderen Slot, tauschen die beiden. Das Emote-Panel im Match zeigt nur die 8 ausgerüsteten Emotes (Standard: die ersten 8). Gespeichert unter `knochenkrone.emoteslots.v1`. Bot-Reaktionen dürfen alle Emotes verwenden.
+
 ## Münzen, Kartenlevel, Helden und Musik (ab Version 0.7)
 
 * **Münzen** (Startguthaben 50) gibt es nur für Siege, einmal pro Match, gespeichert bevor das Ergebnis erscheint. Arena-Kampf: 20 + 5 je Arena (20 bis 65). Turnier: gewonnene Serie = Arena-Sieg × 1,5, Turniersieg zusätzlich 150 / 300 / 600 / 1200 je Prestige. Duell, Doppel-Mana, Zufalls-Deck: 50 % des Arena-1-Werts × Schwierigkeit (Einfach 0,5, Mittel 0,75, Schwer 1) = 5 / 8 / 10. Überlebens-Wellen: 3 je Welle, höchstens 60. Übung, Aufgeben und Abbruch: 0. Münzstand oben im Hauptmenü, in der Kartensammlung und auf dem Deck-Bildschirm.
@@ -61,7 +67,7 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 
 ## Karten
 
-25 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
+37 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
 
 | Karte | Mana | Art | Kurz |
 |---|---|---|---|
@@ -83,6 +89,17 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 | Blitztrank | 3 | Zauber | Flächenschaden, vernichtet Schwärme, schwach gegen Türme |
 | Eistrank | 4 | Zauber | friert Gegner, Gebäude und Türme 4 s ein |
 | Klonzauber | 3 | Zauber | kopiert eigene Einheiten (Kopien: 20 % Leben, voller Schaden) |
+| Pfeilhagel | 3 | Zauber | Pfeilregen im Kreis, Boden und Luft, vernichtet Schwärme, schwach gegen Türme |
+| Sigma Rider | 4 | Einheit | sehr schneller Reiter mit Hammer, greift nur Türme an |
+| Kobolde / Koboldarmee | 2 / 4 | Einheit | 2 bzw. 7 schnelle, schwache Kobolde |
+| Riesenkobold | 5 | Einheit | großer Tank, viel Leben, Nahkampf |
+| Samurai | 4 | Einheit | schneller Nahkämpfer, hoher Einzelschaden, anfällig gegen Schwärme |
+| Heißluftballon | 5 | Einheit | langsamer Flieger, nur Türme und Gebäude, Bomben; stürzt beim Tod mit Flächenschaden ab |
+| Bogenschützinnen | 3 | Einheit | 2 Fernkämpferinnen, Boden und Luft |
+| Speerwerfer | 2 | Einheit | billiger Fernkämpfer, Boden und Luft |
+| Schildwache | 3 | Einheit | robuster, billiger Nahkämpfer |
+| Greif | 4 | Einheit | schneller fliegender Nahkämpfer, Boden und Luft |
+| Luftabwehrturm | 4 | Gebäude | schießt 30 s nur auf Luftziele |
 
 **Platzierung:** Normale Einheiten und Gebäude nur auf der eigenen Hälfte. Koboldfass, Gräber und alle Zauber dürfen aufs ganze Feld, auch direkt neben gegnerische Türme (Koboldfass und Gräber nicht auf Türme und nicht in den Fluss). Die Vorschau zeigt die erlaubte Fläche, bei Zaubern den Wirkungskreis.
 **Zustände:** Eingefroren (bläulich mit Eiskristallen), Unsichtbar (eigener Geist halb durchsichtig, gegnerischer nur als Schimmern), Gift (grün), Wut (roter Schimmer), Klon (türkis), Untertauchen (Erdhügel mit Erdspur, Staubwolke beim Auftauchen). Klone und Kobolde zählen zur Obergrenze gleichzeitiger Einheiten.
