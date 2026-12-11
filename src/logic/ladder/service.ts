@@ -8,6 +8,7 @@ import { defaultProfile, normalizeProfile, validateName, type PlayerProfile } fr
 import { arenaOf } from './elo';
 import { getArenaConfig } from './arenaConfig';
 import {
+  applyVetoResult,
   generateTournament,
   normalizeTournament,
   opponentOf,
@@ -21,6 +22,8 @@ import {
   type Tournament,
   type Trophy,
 } from './tournament';
+import { applyMove, type VetoMove } from '../maps/veto';
+import type { Team } from '../types';
 
 /** Alles, was ein Ladder-Match über den Gegner braucht. */
 export interface LadderOpponent {
@@ -188,6 +191,17 @@ export class ArenaService {
     }
     this.saveTournament();
     return { outcome, rated, trophy };
+  }
+
+  /** Ein Zug im Map-Veto der aktuellen Spieler-Serie. Der Zustand wird nach jedem Zug gespeichert. */
+  vetoMove(map: number, team: Team, auto = false): VetoMove {
+    const t = this.tournament();
+    const s = t && t.status === 'active' ? playerSeries(t) : null;
+    if (!t || !s || !s.veto) throw new Error('Kein offenes Map-Veto');
+    const mv = applyMove(s.veto, map, team, auto);
+    applyVetoResult(s);
+    this.saveTournament();
+    return mv;
   }
 
   /** "Turnier verlassen": zählt als ausgeschieden. Eine angefangene Serie wird als verloren gewertet. */

@@ -1,10 +1,12 @@
 // Turniere: 8 Teilnehmer (Spieler + 7 Bots), K.-o.-System mit Viertelfinale, Halbfinale und Finale.
 // Bot-Serien untereinander werden ohne Darstellung per ELO-Wahrscheinlichkeit simuliert.
-import type { Rng } from '../rng';
+import { Rng } from '../rng';
 import type { Team } from '../types';
 import { getArenaConfig, type ArchetypeDef, type PrestigeDef } from './arenaConfig';
 import { randomAvatar, randomEmblem, uniqueName, type AvatarData, type EmblemData } from './identity';
-import { isDecided, newSeries, seriesScore, seriesWinner, simulateSeries, type BestOf, type SeriesState } from './series';
+import { isDecided, seriesScore, seriesWinner, simulateSeries, type BestOf, type SeriesState } from './series';
+import { allMaps } from '../maps/mapPrefs';
+import { autoComplete, hashString, isVetoComplete, newVeto, normalizeVeto, playOrder, type VetoState } from '../maps/veto';
 
 export type Prestige = 1 | 2 | 3 | 4;
 
@@ -29,6 +31,8 @@ export interface BracketSeries extends SeriesState {
   eloApplied?: boolean;
   /** ELO-Änderung des Spielers in dieser Serie */
   eloDelta?: number;
+  /** Map-Veto (nur Serien des Spielers ab Bo3); maps ist leer, bis das Veto beendet ist */
+  veto?: VetoState;
 }
 
 export type TournamentStatus = 'preview' | 'active' | 'eliminated' | 'champion';
@@ -47,6 +51,32 @@ export interface Tournament {
   status: TournamentStatus;
   /** Runde, in der der Spieler ausgeschieden ist */
   eliminatedIn: number | null;
+  /** Fester Map-Pool des Turniers (7 der 10 Maps, beim Erzeugen gezogen) */
+  mapPool: number[];
+}
+
+/** Zieht den Map-Pool eines Turniers. */
+export function drawMapPool(rng: Rng): number[] {
+  return rng.shuffle(allMaps()).slice(0, getArenaConfig().mapVeto.poolSize);
+}
+
+/**
+ * Neue Serie im Bracket. Serien des Spielers (ab Bo3) bekommen eine Veto-Phase,
+ * Serien zwischen Bots vereinfacht zufällige Maps aus dem Pool (nur fürs Bracket).
+ */
+export function bracketSeries(bestOf: BestOf, a: number, b: number, withPlayer: boolean, pool: number[], rng: Rng): BracketSeries {
+  if (withPlayer && bestOf > 1) return { bestOf, maps: [], winners: [], a, b, veto: newVeto(pool, bestOf as 3 | 5, rng.int(0x7fffffff)) };
+  return { bestOf, maps: rng.shuffle([...pool]).slice(0, bestOf), winners: [], a, b };
+}
+
+/** Veto der Serie noch offen? */
+export function vetoPending(s: BracketSeries): boolean {
+  return !!s.veto && !isVetoComplete(s.veto);
+}
+
+/** Nach dem letzten Veto-Zug: gespielte Maps in festgelegter Reihenfolge übernehmen. */
+export function applyVetoResult(s: BracketSeries): void {
+  if (s.veto && isVetoComplete(s.veto) && s.maps.length < s.bestOf) s.maps = playOrder(s.veto);
 }
 
 export function prestigeDef(p: Prestige): PrestigeDef {
@@ -131,8 +161,12 @@ export function generateTournament(rng: Rng, player: PlayerEntry, arena: number,
   const me: Participant = { id: 'p', name: player.name, avatar: { ...player.avatar }, emblem: null, elo: player.elo, isPlayer: true, archetype: null, archetypeName: null, deck: null };
   // Zufällige Auslosung
   const participants = rng.shuffle([me, ...bots]);
+  const mapPool = drawMapPool(rng);
   const qf: BracketSeries[] = [];
-  for (let i = 0; i < 4; i++) qf.push({ ...newSeries(roundBestOf(prestige, 0), rng), a: i * 2, b: i * 2 + 1 });
+  for (let i = 0; i < 4; i++) {
+    const withPlayer = participants[i * 2].isPlayer || participants[i * 2 + 1].isPlayer;
+    qf.push(bracketSeries(roundBestOf(prestige, 0), i * 2, i * 2 + 1, withPlayer, mapPool, rng));
+  }
   return {
     version: 1,
     id: `${now.toString(36)}${rng.int(1e6).toString(36)}`,
@@ -144,6 +178,7 @@ export function generateTournament(rng: Rng, player: PlayerEntry, arena: number,
     round: 0,
     status: 'preview',
     eliminatedIn: null,
+    mapPool,
   };
 }
 
@@ -187,8 +222,11 @@ function buildNextRound(t: Tournament, r: number, rng: Rng): boolean {
   const cur = t.rounds[r];
   if (!cur || cur.length < 2 || !cur.every(isDecided) || t.rounds[r + 1]) return false;
   const next: BracketSeries[] = [];
+  const me = playerIndex(t);
   for (let i = 0; i < cur.length; i += 2) {
-    next.push({ ...newSeries(roundBestOf(t.prestige, r + 1), rng), a: seriesWinnerIndex(cur[i])!, b: seriesWinnerIndex(cur[i + 1])! });
+    const a = seriesWinnerIndex(cur[i])!;
+    const b = seriesWinnerIndex(cur[i + 1])!;
+    next.push(bracketSeries(roundBestOf(t.prestige, r + 1), a, b, a === me || b === me, t.mapPool, rng));
   }
   t.rounds.push(next);
   return true;
@@ -221,6 +259,9 @@ export function recordPlayerMap(t: Tournament, playerWon: boolean, rng: Rng): Ma
   const s = playerSeries(t);
   if (!s || t.status !== 'active') throw new Error('Keine laufende Serie');
   const side = playerSide(t, s);
+  // Ohne abgeschlossenes Veto (z. B. Serie aufgegeben) werden die restlichen Züge zufällig ergänzt
+  if (s.veto && !isVetoComplete(s.veto)) autoComplete(s.veto);
+  applyVetoResult(s);
   s.winners.push(playerWon ? side : ((1 - side) as Team));
   const round = t.round;
   if (!isDecided(s)) return { decided: false, won: false, series: s, round };
@@ -252,6 +293,29 @@ export function normalizeTournament(raw: unknown): Tournament | null {
   if (t.version !== 1 || !Array.isArray(t.participants) || t.participants.length !== 8 || !Array.isArray(t.rounds) || !t.rounds.length) return null;
   if (!['preview', 'active', 'eliminated', 'champion'].includes(t.status)) return null;
   if (t.participants.filter((p) => p.isPlayer).length !== 1) return null;
+  // Ältere Spielstände ohne Map-Pool: Pool fest aus der Turnier-ID ableiten
+  const poolSize = getArenaConfig().mapVeto.poolSize;
+  const valid = (m: unknown) => typeof m === 'number' && allMaps().includes(m);
+  if (!Array.isArray(t.mapPool) || t.mapPool.length !== poolSize || !t.mapPool.every(valid) || new Set(t.mapPool).size !== poolSize) {
+    t.mapPool = drawMapPool(new Rng(hashString(`pool/${t.id}`)));
+  }
+  for (const round of t.rounds) {
+    for (const s of round) {
+      if (!Array.isArray(s.maps)) s.maps = [];
+      if (s.veto !== undefined) {
+        const v = normalizeVeto(s.veto);
+        if (v) s.veto = v;
+        else delete s.veto;
+      }
+      applyVetoResult(s);
+      // Serie ohne Veto und ohne genug Maps: aus dem Pool auffüllen
+      if (!s.veto && s.maps.length < s.bestOf) {
+        const rng = new Rng(hashString(`maps/${t.id}/${s.a}/${s.b}`));
+        const rest = rng.shuffle(t.mapPool.filter((m) => !s.maps.includes(m)));
+        s.maps = [...s.maps, ...rest].slice(0, s.bestOf);
+      }
+    }
+  }
   return t;
 }
 
