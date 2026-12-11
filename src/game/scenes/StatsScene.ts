@@ -8,6 +8,8 @@ import { arenaColor, progressBar, progressLabel } from '../arenaUi';
 import { M } from '../art';
 import { menuPanel, MenuBase, mtxt, segmented } from '../menuUi';
 import { loadSave } from '../storage';
+import { formatCoins } from '../coinUi';
+import { progression } from '../progressStorage';
 import { W } from '../ui';
 import Phaser from 'phaser';
 
@@ -135,7 +137,22 @@ export class StatsScene extends MenuBase {
       M.textDim,
       { bold: false },
     );
-    mtxt(this, W / 2, 1030, 'Gezählt werden Duell, Doppel-Mana und Zufalls-Deck.\nÜberlebens-Wellen zählen nur für den Rekord.', 16, M.textDim, { bold: false });
+    // Münzen und Kartenlevel (gilt für alle Modi)
+    const prog = progression();
+    const cy = 1000;
+    menuPanel(this, 36, cy, W - 72, 140, false, 0.88);
+    const cols: [string, string, string][] = [
+      ['Münzen verdient', formatCoins(prog.data.stats.coinsEarned), M.goldLight],
+      ['Karten auf MAX', String(prog.maxLevelCount()), M.text],
+      ['Helden', String(prog.heroCount()), M.goldLight],
+    ];
+    const cw = (W - 72) / 3;
+    cols.forEach(([label, value, color], i) => {
+      const x = 36 + cw * i + cw / 2;
+      mtxt(this, x, cy + 56, value, 40, color, { title: true });
+      mtxt(this, x, cy + 108, label, 17, M.textDim, { bold: false });
+    });
+    mtxt(this, W / 2, 1190, 'Gezählt werden Duell, Doppel-Mana und Zufalls-Deck.\nÜberlebens-Wellen zählen nur für den Rekord.', 16, M.textDim, { bold: false });
   }
 
   onBack(): void {

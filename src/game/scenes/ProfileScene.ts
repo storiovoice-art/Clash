@@ -8,6 +8,8 @@ import { M } from '../art';
 import { avatarTexture } from '../avatarArt';
 import { menuButton, menuPanel, MenuBase, mtxt, ScrollArea } from '../menuUi';
 import { H, W } from '../ui';
+import { formatCoins } from '../coinUi';
+import { progression } from '../progressStorage';
 
 const LIST_TOP = 812;
 
@@ -69,7 +71,10 @@ export class ProfileScene extends MenuBase {
     menuPanel(this, 30, 642, W - 60, 110, false, 0.86);
     this.add.image(92, 697, 'ui_trophy').setDisplaySize(64, 64);
     const count = svc.trophyCount();
-    mtxt(this, 140, 697, `Trophäen: ${count}`, 26, M.goldLight, { origin: [0, 0.5] });
+    mtxt(this, 140, 680, `Trophäen: ${count}`, 26, M.goldLight, { origin: [0, 0.5] });
+    // Münzen und Kartenlevel
+    const prog = progression();
+    mtxt(this, 140, 718, `${formatCoins(prog.data.stats.coinsEarned)} Münzen verdient · ${prog.maxLevelCount()} MAX · ${prog.heroCount()} Helden`, 15, M.textDim, { origin: [0, 0.5], bold: false });
     menuButton(this, W - 160, 697, 220, 70, 'Trophäenraum', () => this.go('TrophyRoom', { returnTo: 'Profile' }), { size: 22 });
 
     // Letzte Matches

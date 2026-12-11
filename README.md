@@ -49,6 +49,16 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 
 **Neues Emote oder neue Nachricht:** Alle Werte (Abklingzeit, Blasen, Positionen, Bot-Verhalten, Persönlichkeiten) und die Liste der Emotes und Nachrichten stehen in `src/config/chat.json`. Eine Nachricht braucht nur einen Eintrag dort (Text, Kategorie, Farbe). Ein Emote braucht zusätzlich seine Figur-Daten in `src/game/emotes/` (Grundfigur + Zusatzteile + Keyframes) und einen Eintrag in `src/game/emotes/index.ts`. Das Panel ordnet neue Einträge automatisch an.
 
+## Münzen, Kartenlevel, Helden und Musik (ab Version 0.7)
+
+* **Münzen** (Startguthaben 50) gibt es nur für Siege, einmal pro Match, gespeichert bevor das Ergebnis erscheint. Arena-Kampf: 20 + 5 je Arena (20 bis 65). Turnier: gewonnene Serie = Arena-Sieg × 1,5, Turniersieg zusätzlich 150 / 300 / 600 / 1200 je Prestige. Duell, Doppel-Mana, Zufalls-Deck: 50 % des Arena-1-Werts × Schwierigkeit (Einfach 0,5, Mittel 0,75, Schwer 1) = 5 / 8 / 10. Überlebens-Wellen: 3 je Welle, höchstens 60. Übung, Aufgeben und Abbruch: 0. Münzstand oben im Hauptmenü, in der Kartensammlung und auf dem Deck-Bildschirm.
+* **Kartenlevel 1–10:** Upgrade in der Kartensammlung (Karte antippen). Kosten 20, 40, 80, 150, 280, 500, 900, 1600, 2800. Je Level +7 % Leben und Schaden (Zauber: Hauptwert +7 %, Dauer +3 %). Mana, Reichweite, Radius, Tempo, Platzierung und Anzahl bleiben gleich. Level-Abzeichen auf jeder Karte (grau, blau, violett, gold). Filter und Sortierung nach Level. Im Zufalls-Deck haben beide Seiten Level 5.
+* **Bot-Level:** Arena/Turnier nach Bot-Arena ±1 (+0/0/1/2 im Turnier je Prestige), Duell Einfach 1–3, Mittel 4–6, Schwer 7–9, Überleben ab Welle 1 Level 1 und +1 alle 3 Wellen, Übung wie der Spieler. Die Gegner-Vorschau zeigt das Ø-Kartenlevel.
+* **Helden:** Magier, Ritter, Riese, Hexe, Drache und Schleimgolem lassen sich ab Level 7 für 2500 Münzen einmalig zum Helden aufwerten (Erzmagier, Heldenritter, Titan, Erzhexe, Urdrache, Schleimkönig). Jede platzierte Heldenkarte bringt eine eigene Fähigkeit mit (kein Mana, keine Karte), bereit 3 s nach dem Platzieren: Flammenring, Schildwall, Erdbeben, Totenruf, Feuerraserei, Schleimflut. Runde Knöpfe rechts über der Kartenleiste (bis 4), Ladering, Leuchten wenn bereit. Nicht im Zufalls-Deck. Bots haben ab Arena 6 manchmal Helden.
+* **Erweiterte Platzierungszone:** Fällt ein gegnerischer Wachturm, darf man auf dessen Bahnhälfte der Gegnerseite vom Fluss bis zur Turmhöhe platzieren (nicht im Fluss, nicht auf Türmen, nicht am Thron). Gilt für beide Seiten; Zauber, Koboldfass und Gräber unverändert.
+* **Musik-Kits** (Einstellungen → Musik-Kit, mit „Anhören“): Burghalle, Taverne, Katakomben, Eisen und Feuer oder Aus. Je Kit Menü-, Kampf- und Endphasen-Musik (letzte Minute, Verlängerung) plus Siegesfanfare und Niederlagen-Jingle. Alles eigene Kompositionen, per WebAudio erzeugt. Die Musik-Lautstärke aus „Ton“ gilt weiter (Standard 0 = stumm).
+* **Zurücksetzen:** Einstellungen → Daten → „Münzen und Kartenlevel zurücksetzen“ (nur Münzen, Level und Helden). Neuer, eigener Speicherbereich `knochenkrone.progress.v1`; alte Spielstände bleiben gültig.
+
 ## Karten
 
 25 Karten in drei Arten: **Einheiten** (nur auf der eigenen Hälfte), **Zauber** (überall, wirken sofort oder kurz in einem Kreis) und **Gebäude** (eigene Hälfte, Leben verfällt, verschwinden nach ihrer Lebensdauer).
@@ -99,7 +109,7 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 
 **Später eigene Sprite-Sheets (PNG):** Das Match liest nur Texturen mit dem Namen `fig_<einheit>_<team>` (Team 0 = Spieler, 1 = Gegner) und Bildern mit den Namen `idle_0`, `walk_0`, `attack_0`, `death_0` … (Anzahl wie in der Figurendatei). Ein PNG-Atlas mit diesen Namen könnte eine gezeichnete Figur ersetzen, ohne dass sich am Match etwas ändert. Das Laden solcher Dateien ist noch nicht eingebaut.
 
-## Balancing – alles in vier Dateien
+## Balancing – alles in den Konfigurationsdateien
 
 * `src/config/cards.json` – alle Karten und Einheiten (Kosten, Leben, Schaden, Angriffstempo, Reichweite, Lauftempo, Zieltyp, Flug, Flächenschaden, Todes-Spawn …).
   Neue Werte: `placement` (`own`/`anywhere`), `drop` (Flugzeit des Fasses), `burrowTime` (Gräber), `invisibleUntilTowerAttack` (Geist), `poison` (Hexe: Schaden/s, Dauer, Verlangsamung), `charge` (Rammbock: nach wie vielen Sekunden, wie viel schneller), bei Zaubern `effect` (`damage`, `rage`, `freeze`, `clone`), `duration`, `speedMultiplier`, `attackRateMultiplier`, `damageMultiplier`, `cloneHpFactor` und `towerDamageFactor`.
@@ -109,6 +119,10 @@ Alle Einheiten erscheinen im Match als animierte 2D-Figuren (selbst gezeichnet, 
 
 * `src/config/chat.json` – Emotes und Schnellchat (siehe oben).
 * `src/config/arena.json` – Arenenmodus: ELO-Formel (`elo`), Arena-Größe und Namen/Farben (`arenaSize`, `arenas`), Bot-Pool (`botPool`), Matchmaking-Spanne (`matchmaking.spread`), Bot-Stärke je Arena (`botStrength.anchors`, `tacticThresholds`), Deck-Archetypen (`archetypes`), Turniere (`tournament`: Orte, Prestige-Stufen mit Farbe, ELO-Bonus und Finalformat, Wahrscheinlichkeiten), Avatar-Teile, Wappen, Namenssilben und die 10 Map-Farben (`maps.themes`).
+
+* `src/config/progression.json` – Münzen (`coins`), Kartenlevel und Upgrade-Kosten (`levels`, auch `costFactor` je Karte), Bot-Kartenlevel (`botLevels`), Helden und Fähigkeiten (`heroes`).
+* `src/config/music.json` – Musik-Kits als Musterdaten (Tonart, Tempo, Akkorde, Melodien, Schlagzeug, Überblendzeit). `files` ist für spätere OGG-Dateien vorbereitet.
+* In `balance.json` steht unter `placementZone` die erweiterte Platzierungszone (Tiefe, Thron-Abstand, Gebäude erlaubt, Bot-Nutzung).
 
 Nach einer Änderung prüfen die Tests (`npm test`) automatisch, ob die Konfiguration gültig ist.
 
