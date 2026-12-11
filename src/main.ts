@@ -4,6 +4,7 @@ import { BackgroundScene } from './game/scenes/BackgroundScene';
 import { MenuScene } from './game/scenes/MenuScene';
 import { ModeScene } from './game/scenes/ModeScene';
 import { DeckScene } from './game/scenes/DeckScene';
+import { EmotesScene } from './game/scenes/EmotesScene';
 import { CollectionScene } from './game/scenes/CollectionScene';
 import { StatsScene } from './game/scenes/StatsScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
@@ -49,6 +50,7 @@ const game = new Phaser.Game({
     ModeScene,
     DeckScene,
     CollectionScene,
+    EmotesScene,
     StatsScene,
     SettingsScene,
     InfoScene,

@@ -3,6 +3,7 @@
 // danach nur ein- und ausgeblendet (kein Ruckeln beim Öffnen).
 import Phaser from 'phaser';
 import { getChatConfig, type ChatItem } from '../logic/chat/chatConfig';
+import { equippedEmotes } from '../logic/chat/emoteSlots';
 import { panelLayout, PANEL_W } from '../logic/chat/panelLayout';
 import { buttonTexture } from './art';
 import { embedTexture, glassTexture } from './hudArt';
@@ -22,6 +23,8 @@ export interface ChatUiOptions {
   setMuted: (on: boolean) => void;
   /** Vorschaubild (Stehen) eines Emotes */
   preview: (id: string) => { key: string; frame: string } | null;
+  /** Ausgerüstete Emotes (ids in Slot-Reihenfolge) */
+  slots: string[];
   /** Wird vor dem Öffnen aufgerufen (z. B. Kartenauswahl aufheben) */
   onOpen?: () => void;
 }
@@ -71,7 +74,8 @@ export class ChatUi {
     this.rect = new Phaser.Geom.Rectangle(this.bx - s / 2 - 4, this.by - s / 2 - 4, s + 8, s + 8);
 
     // ---- Panel (verborgen)
-    const L = panelLayout(cfg);
+    // Nur die ausgerüsteten Emotes (Slots) erscheinen im Panel
+    const L = panelLayout({ emotes: equippedEmotes(cfg, o.slots), messages: cfg.messages });
     const top = o.panelBottom - L.h;
     const left = 12;
     this.panel = scene.add.container(0, 0).setDepth(o.depth + 1).setVisible(false);

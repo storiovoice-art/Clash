@@ -26,7 +26,7 @@ import { HeroHud } from '../heroHud';
 import { ChatUi } from '../chatUi';
 import { ChatBubbles } from '../chatBubbles';
 import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
-import { chatSettings } from '../chatStorage';
+import { chatSettings, emoteSlots } from '../chatStorage';
 import { arena } from '../arenaStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
@@ -609,6 +609,7 @@ export class BattleScene extends BaseScene {
         this.chat.muted = on;
       },
       preview: (id) => emotePreview(this, id, this.fx),
+      slots: emoteSlots(),
       onOpen: () => this.deselect(),
     });
     this.chatUi.setShown(cs.showButton);

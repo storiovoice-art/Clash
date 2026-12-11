@@ -60,6 +60,8 @@ export interface ChatConfig {
   };
   button: { size: number; x: number; y: number };
   emoteFrames: number;
+  /** Anzahl der Emote-Slots im Match-Panel */
+  emoteSlots: number;
   emoteCellPx: number;
   messages: ChatMessageDef[];
   emotes: ChatEmoteDef[];
@@ -90,6 +92,7 @@ export function validateChatConfig(c: ChatConfig, emoteIds?: string[]): string[]
   if (!(c.cooldown >= 0)) errs.push('cooldown fehlt');
   if (!(c.burst?.max >= 1 && c.burst?.window > 0)) errs.push('burst ungültig');
   if (!(c.bubble?.duration > 0)) errs.push('bubble.duration ungültig');
+  if (!(Number.isInteger(c.emoteSlots) && c.emoteSlots >= 1 && c.emoteSlots <= (c.emotes?.length ?? 0))) errs.push('emoteSlots ungültig');
   const ids = new Set<string>();
   for (const m of c.messages ?? []) {
     if (!m.id || !m.text) errs.push('Nachricht ohne id oder Text');

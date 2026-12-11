@@ -30,12 +30,13 @@ export class MenuScene extends MenuBase {
       ['Profil', 'ui_profile', 'Profile', { returnTo: 'Menu' }],
       ['Deck', 'ui_deck', 'Deck'],
       ['Kartensammlung', 'ui_book', 'Collection'],
+      ['Emotes', 'ui_chat', 'Emotes'],
       ['Statistiken', 'ui_stats', 'Stats'],
       ['Einstellungen', 'ui_gear', 'Settings'],
       ['Info', 'ui_info', 'Info'],
     ];
     items.forEach(([label, icon, key, data], i) => {
-      menuButton(this, W / 2, 728 + i * 76, bw, 64, label, () => this.go(key, data), { icon, size: 26 });
+      menuButton(this, W / 2, 724 + i * 67, bw, 58, label, () => this.go(key, data), { icon, size: 26 });
     });
 
     mtxt(this, W / 2, 1200, 'Offline · ohne Konto · ohne Werbung', 17, M.textDim, { bold: false });
