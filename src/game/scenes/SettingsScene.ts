@@ -10,6 +10,8 @@ import { progression } from '../progressStorage';
 import { arena } from '../arenaStorage';
 import { chatSettings, updateChatSettings } from '../chatStorage';
 import { loadSave, persist, resetProgress, resetStats, type AttackSounds, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
+import { getArenaConfig } from '../../logic/ladder/arenaConfig';
+import { mapPrefs } from '../mapStorage';
 import { H, W } from '../ui';
 
 const TOP = 124;
@@ -254,7 +256,10 @@ export class SettingsScene extends MenuBase {
     });
 
     section('Arenenmodus', (top) => {
-      let ry = top + 40;
+      let ry = top + 26;
+      label(ry, 'Zeitlimit im Map-Veto', `${getArenaConfig().mapVeto.turnSeconds} s pro Zug, danach zufällig`);
+      toggle(this, ctrlX - 46, ry, mapPrefs().vetoTimer, (v) => mapPrefs().setVetoTimer(v));
+      ry += ROW - 12;
       menuButton(this, W / 2, ry, w - 60, 72, 'Arena-Fortschritt zurücksetzen', () => this.askArena('progress'), { icon: 'ui_trash', size: 22 });
       ry += 92;
       menuButton(this, W / 2, ry, w - 60, 72, 'Trophäen löschen', () => this.askArena('trophies'), { icon: 'ui_trash', size: 22 });

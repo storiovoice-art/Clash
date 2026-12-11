@@ -1,10 +1,12 @@
 // Turnier: Vorschau (Teilnehmen / Neu würfeln), Bracket vor jeder Runde, Ausscheiden und Siegerehrung.
 import { getArenaConfig, hexColor } from '../../logic/ladder/arenaConfig';
-import { opponentOf, playerIndex, playerSeries, playerSide, playerScoreText, prestigeDef, roundBestOf, roundName, type Tournament } from '../../logic/ladder/tournament';
+import { opponentOf, playerIndex, playerSeries, playerSide, playerScoreText, prestigeDef, roundBestOf, roundName, vetoPending, type Tournament } from '../../logic/ladder/tournament';
 import { arena } from '../arenaStorage';
 import { seriesRow } from '../arenaUi';
 import { tournamentMatch } from '../arenaFlow';
+import { arenaName } from '../../logic/ladder/elo';
 import { M } from '../art';
+import { mapPreviewTexture } from '../mapArt';
 import { avatarTexture, emblemTexture } from '../avatarArt';
 import { drawBracket } from '../bracketView';
 import { confirmDialog, menuButton, menuPanel, MenuBase, mtxt } from '../menuUi';
@@ -63,6 +65,20 @@ export class TournamentScene extends MenuBase {
       mtxt(this, x + 112, y + 80, `${p.isPlayer ? svc.progress.stats.elo : p.elo} ELO`, 17, M.textDim, { origin: [0, 0.5], bold: false });
     });
 
+    // Fester Map-Pool des Turniers (Grundlage für das Map-Veto vor jeder Serie)
+    mtxt(this, 48, 944, `Map-Pool (${t.mapPool.length} Maps)`, 22, M.violetLight, { origin: [0, 0.5] });
+    const step = (W - 60) / t.mapPool.length;
+    t.mapPool.forEach((n, i) => {
+      const x = 30 + step * (i + 0.5);
+      const img = this.add.image(x, 1004, mapPreviewTexture(this, n, 96));
+      img.setScale(Math.min((step - 26) / img.width, 76 / img.height));
+      // Mehrteilige Namen zeilenweise, zu breite Namen verkleinert
+      const words = arenaName(n).split(' ');
+      const label = words.length > 1 ? `${words.slice(0, -1).join(' ')}\n${words[words.length - 1]}` : words[0];
+      const lt = mtxt(this, x, 1052, label, 13, M.textDim, { bold: false, origin: [0.5, 0] });
+      if (lt.width > step - 4) lt.setScale((step - 4) / lt.width);
+    });
+
     menuButton(this, W / 2 - 150, 1170, 270, 92, 'Neu würfeln', () => {
       svc.newTournament();
       this.scene.restart();
@@ -94,10 +110,18 @@ export class TournamentScene extends MenuBase {
     if (opp.emblem) this.add.image(146, 916, emblemTexture(this, opp.emblem)).setDisplaySize(38, 38);
     mtxt(this, 180, 862, opp.name, 24, M.text, { origin: [0, 0.5] });
     mtxt(this, 180, 898, `${opp.elo} ELO · nächster Gegner`, 17, M.textDim, { origin: [0, 0.5], bold: false });
-    mtxt(this, W / 2, 952, 'Maps dieser Serie', 17, M.textDim, { bold: false });
-    seriesRow(this, W / 2, 1000, s, playerSide(t, s), 50, { labels: true });
+    if (vetoPending(s)) {
+      mtxt(this, W / 2, 952, 'Maps dieser Serie', 17, M.textDim, { bold: false });
+      mtxt(this, W / 2, 1000, s.veto!.moves.length ? 'Map-Veto läuft – setze es fort.' : 'Die Maps werden im Map-Veto bestimmt.', 20, M.violetLight, { wrap: W - 120 });
+    } else {
+      mtxt(this, W / 2, 952, 'Maps dieser Serie', 17, M.textDim, { bold: false });
+      seriesRow(this, W / 2, 1000, s, playerSide(t, s), 50, { labels: true });
+    }
 
-    menuButton(this, W / 2 + 120, 1172, 360, 92, s.winners.length ? 'Weiterspielen' : 'Spielen', () => {
+    const veto = vetoPending(s);
+    const playLabel = veto ? (s.veto!.moves.length ? 'Veto fortsetzen' : 'Zum Map-Veto') : s.winners.length ? 'Weiterspielen' : 'Spielen';
+    menuButton(this, W / 2 + 120, 1172, 360, 92, playLabel, () => {
+      if (vetoPending(s)) return this.go('MapVeto');
       const m = tournamentMatch();
       if (m) this.go('Battle', { mode: 'duel', difficulty: 'medium', arena: m });
     }, { style: 'primary', size: 30 });

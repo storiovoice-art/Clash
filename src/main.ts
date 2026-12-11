@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { LoadingScene } from './game/scenes/LoadingScene';
 import { BackgroundScene } from './game/scenes/BackgroundScene';
 import { MenuScene } from './game/scenes/MenuScene';
+import { MapVetoScene } from './game/scenes/MapVetoScene';
 import { MapSelectScene } from './game/scenes/MapSelectScene';
 import { ModeScene } from './game/scenes/ModeScene';
 import { DeckScene } from './game/scenes/DeckScene';
@@ -61,6 +62,7 @@ const game = new Phaser.Game({
     AvatarEditorScene,
     ArenaScene,
     TournamentScene,
+    MapVetoScene,
     TrophyRoomScene,
     TrophyDetailScene,
     ArenaResultScene,
