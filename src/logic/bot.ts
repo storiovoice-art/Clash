@@ -18,6 +18,8 @@ interface LaneThreat {
   swarm: number;
   tankHp: number;
   buildingTargeters: boolean;
+  /** Schneller Turmjäger (zielt nur auf Türme, z. B. Sigma Rider) auf dieser Bahn */
+  towerRush: boolean;
   front: Vec | null; // am weitesten vorgedrungene Einheit (lokale Koordinaten)
   centroid: Vec | null; // lokale Koordinaten
   avgSpeed: number;
@@ -229,7 +231,7 @@ export class Bot {
 
   analyzeThreats(): [LaneThreat, LaneThreat] {
     const arena = this.match.arena;
-    const mk = (lane: 0 | 1): LaneThreat => ({ lane, units: [], value: 0, airValue: 0, swarm: 0, tankHp: 0, buildingTargeters: false, front: null, centroid: null, avgSpeed: 0 });
+    const mk = (lane: 0 | 1): LaneThreat => ({ lane, units: [], value: 0, airValue: 0, swarm: 0, tankHp: 0, buildingTargeters: false, towerRush: false, front: null, centroid: null, avgSpeed: 0 });
     const out: [LaneThreat, LaneThreat] = [mk(0), mk(1)];
     for (const e of this.match.entities) {
       if (!e.alive || e.team === this.team || e.kind === 'tower') continue;
@@ -246,6 +248,7 @@ export class Bot {
       if (e.maxHp < 400 && e.kind === 'unit') t.swarm++;
       if (e.maxHp > t.tankHp) t.tankHp = e.maxHp;
       if (e.targets === 'buildings' || e.targets === 'towers') t.buildingTargeters = true;
+      if (e.targets === 'towers') t.towerRush = true;
       if (!t.front || lp.y > t.front.y) t.front = lp;
     }
     for (const t of out) {
@@ -312,6 +315,14 @@ export class Bot {
       if (u.damage >= 150) s += 2;
     }
     if (card.type === 'building' && t.buildingTargeters) s += 4;
+    // Luftabwehr: stark gegen Flieger (Ballon, Greif, Drachen)
+    if (u.targets === 'air') s += 3 + Math.min(4, t.airValue);
+    // Gegen Turmjäger (Sigma Rider): Gebäude und billige Schützen, die ihn auf dem Weg treffen
+    if (t.towerRush && u.targets !== 'towers' && u.targets !== 'buildings') {
+      if (card.type === 'building' && u.targets !== 'air') s += 2;
+      if (u.range >= 2 && card.cost <= 3) s += 2;
+      if (u.hp * count >= 1200 && card.cost <= 3) s += 1;
+    }
     const over = card.cost - (t.value + 2);
     if (over > 0) s -= over * 1.2;
     return s;
@@ -522,7 +533,22 @@ export class Bot {
       if (sp && (sp.effect === 'rage' || sp.effect === 'clone') && this.trySupportSpell(o.index, o.card, -o.card.cost, true)) return true;
     }
     if (options.some((o) => o.card.type === 'troop' && placementOf(o.card) === 'anywhere')) return this.towerStrike();
+    // Reine Turmangreifer (Sigma Rider, Heißluftballon) helfen nicht bei der Abwehr: lange gehalten als Angriff spielen
+    const raider = options.find((o) => this.isRaider(o.card));
+    if (raider && this.match.entities.some((e) => e.kind === 'tower' && e.team === this.opp && e.alive)) {
+      const lane = this.chooseAttackLane();
+      const ok = this.playLocal(raider.index, raider.card, { x: this.laneX(lane), y: this.match.arena.riverBottom + 1.5 });
+      if (ok) this.push = { lane, until: this.match.time + 12 };
+      return ok;
+    }
     return false;
+  }
+
+  /** Fliegender Gebäudejäger oder reiner Turmjäger (greift nichts anderes an). */
+  private isRaider(card: CardDef): boolean {
+    if (card.type !== 'troop' || !card.unit) return false;
+    const u = this.match.config.units[card.unit];
+    return u.targets === 'towers' || (u.targets === 'buildings' && u.flying);
   }
 
   /** Wuttrank bei eigenem Vorstoß, Klonzauber auf eigene Einheitengruppen. */
@@ -625,6 +651,14 @@ export class Bot {
     const lane = this.chooseAttackLane();
     const laneX = this.laneX(lane);
     const units = this.match.config.units;
+    // Turmjäger (Sigma Rider): direkt an der Brücke losschicken, wenn die Bahn frei ist
+    const rusher = options.find((o) => units[o.card.unit!].targets === 'towers');
+    if (rusher && !this.laneDefended(lane) && this.rng.chance(0.6)) {
+      const lp = this.useZone(lane) ? this.zoneSpot(lane, 2) : { x: laneX, y: a.riverBottom + 1 };
+      const ok = this.playLocal(rusher.index, rusher.card, lp);
+      if (ok) this.push = { lane, until: this.match.time + 10 };
+      return ok;
+    }
     // Tank zuerst, hinten platziert, damit Mana für Unterstützung nachlädt
     const tanks = options.filter((o) => units[o.card.unit!].hp * (o.card.count ?? 1) >= 1400 && !units[o.card.unit!].flying);
     let pick = tanks.sort((x, y) => units[y.card.unit!].hp - units[x.card.unit!].hp)[0];
@@ -646,6 +680,17 @@ export class Bot {
     const ok = this.playLocal(pick.index, pick.card, lp);
     if (ok) this.push = { lane, until: this.match.time + 14 };
     return ok;
+  }
+
+  /** Sichtbare Verteidiger des Gegners auf seiner Hälfte dieser Bahn (Einheiten und Gebäude). */
+  private laneDefended(lane: 0 | 1): boolean {
+    let v = 0;
+    for (const e of this.match.entities) {
+      if (!e.alive || e.team !== this.opp || e.kind === 'tower' || !isTargetable(e)) continue;
+      if (this.match.arena.laneOf(e.x) !== lane || this.local(e).y > this.match.arena.riverTop) continue;
+      v += this.unitValue(e);
+    }
+    return v >= 2.5;
   }
 
   private considerCounterPush(lane: 0 | 1): void {
@@ -708,7 +753,8 @@ export class Bot {
   /** Mana ist voll: irgendetwas Sinnvolles hinten ausspielen. */
   private playFiller(): boolean {
     const a = this.match.arena;
-    const options = this.affordable().filter((o) => o.card.type !== 'spell');
+    // Luftabwehr nur bei Bedarf (sie trifft keine Bodenziele)
+    const options = this.affordable().filter((o) => o.card.type !== 'spell' && this.match.config.units[o.card.unit!].targets !== 'air');
     if (!options.length) return false;
     const pick = options.sort((x, y) => x.card.cost - y.card.cost)[0];
     const lane = this.rng.int(2) as 0 | 1;

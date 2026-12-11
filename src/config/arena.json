@@ -316,6 +316,48 @@
       "name": "Turmjäger",
       "tier": 3,
       "deck": ["rammbock", "graeber", "ritter", "babydrache", "drache", "skelettarmee", "flammentopf", "koboldfass"]
+    },
+    {
+      "id": "koboldbande",
+      "name": "Koboldbande",
+      "tier": 1,
+      "deck": ["kobolde", "koboldarmee", "speerwerfer", "schildwache", "bogenschuetzinnen", "pfeilhagel", "skelett", "ritter"]
+    },
+    {
+      "id": "reiterei",
+      "name": "Reiterei",
+      "tier": 1,
+      "deck": ["sigmarider", "schildwache", "speerwerfer", "kobolde", "skelett", "kanonenturm", "pfeilhagel", "armbrustschuetze"]
+    },
+    {
+      "id": "sturmreiter",
+      "name": "Sturmreiter",
+      "tier": 2,
+      "deck": ["sigmarider", "speerwerfer", "kobolde", "pfeilhagel", "schildwache", "skelett", "eistrank", "kanonenturm"]
+    },
+    {
+      "id": "ballonangriff",
+      "name": "Ballonangriff",
+      "tier": 2,
+      "deck": ["heissluftballon", "riesenkobold", "bogenschuetzinnen", "koboldarmee", "pfeilhagel", "schildwache", "skelett", "wuttrank"]
+    },
+    {
+      "id": "himmelsjaeger",
+      "name": "Himmelsjäger",
+      "tier": 2,
+      "deck": ["greif", "luftabwehrturm", "babydrache", "samurai", "fledermausschwarm", "speerwerfer", "blitztrank", "ritter"]
+    },
+    {
+      "id": "samurai",
+      "name": "Samurai-Schule",
+      "tier": 3,
+      "deck": ["samurai", "greif", "sigmarider", "bogenschuetzinnen", "pfeilhagel", "luftabwehrturm", "skelettarmee", "drache"]
+    },
+    {
+      "id": "koboldkoenig",
+      "name": "Koboldkönig",
+      "tier": 3,
+      "deck": ["riesenkobold", "heissluftballon", "koboldarmee", "magier", "pfeilhagel", "luftabwehrturm", "schildwache", "babydrache"]
     }
   ],
   "tournament": {

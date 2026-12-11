@@ -120,6 +120,26 @@
       "skelettarmee",
       "babydrache",
       "flammentopf"
+    ],
+    [
+      "sigmarider",
+      "pfeilhagel",
+      "schildwache",
+      "speerwerfer",
+      "bogenschuetzinnen",
+      "kobolde",
+      "luftabwehrturm",
+      "riesenkobold"
+    ],
+    [
+      "heissluftballon",
+      "samurai",
+      "greif",
+      "koboldarmee",
+      "pfeilhagel",
+      "bogenschuetzinnen",
+      "kanonenturm",
+      "skelett"
     ]
   ],
   "bot": {
@@ -233,7 +253,15 @@
       "hexe",
       "rammbock",
       "armbrustschuetze",
-      "graeber"
+      "graeber",
+      "koboldarmee",
+      "schildwache",
+      "bogenschuetzinnen",
+      "samurai",
+      "greif",
+      "sigmarider",
+      "riesenkobold",
+      "heissluftballon"
     ],
     "lateFromWave": 4,
     "bossEvery": 5,
