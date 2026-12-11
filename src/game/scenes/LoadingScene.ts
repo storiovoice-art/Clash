@@ -6,7 +6,7 @@ import { textureTasks } from '../icons';
 import { figureTasks } from '../figures/bake';
 import { emoteTasks } from '../emotes/emoteBake';
 import { loadSave } from '../storage';
-import { introReady, musicLoadProgress, playStartSound, prepareMusic, pumpMusic, renderIntro } from '../sound';
+import { introReady, musicLoadProgress, playStartSound, prepareMusic, pumpMusic, pumpSfx, renderIntro, sfxLoadProgress } from '../sound';
 import { mtxt, setPageBackground } from '../menuUi';
 import { H, RENDER_SCALE, W } from '../ui';
 
@@ -134,11 +134,13 @@ export class LoadingScene extends Phaser.Scene {
       this.tasks[this.done]();
       this.done++;
     }
-    // Musik rendern, sobald die Grafik fertig ist (bzw. mit dem Restbudget)
+    // Spielklänge und Musik rendern, sobald die Grafik fertig ist (bzw. mit dem Restbudget)
+    const gfxDone = this.done >= this.tasks.length;
+    const sfxDone = pumpSfx(gfxDone ? FRAME_BUDGET_MS : Math.max(1, FRAME_BUDGET_MS - (performance.now() - t0)));
     const left = FRAME_BUDGET_MS - (performance.now() - t0);
-    const musicDone = pumpMusic(this.done >= this.tasks.length ? FRAME_BUDGET_MS : Math.max(1, left));
+    const musicDone = pumpMusic(gfxDone && sfxDone ? Math.max(1, left) : 1);
     const gfx = this.tasks.length ? this.done / this.tasks.length : 1;
-    const real = musicDone ? gfx : gfx * 0.75 + musicLoadProgress() * 0.25;
+    const real = musicDone && sfxDone ? gfx : gfx * 0.65 + sfxLoadProgress() * 0.1 + musicLoadProgress() * 0.25;
     // Anzeige folgt dem echten Fortschritt weich, eilt ihm aber nie voraus
     this.shown = Math.min(real, this.shown + Math.max(0.02, (real - this.shown) * 0.25));
     this.drawBar(this.shown);

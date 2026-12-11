@@ -53,6 +53,8 @@ export type MatchEvent =
   | { type: 'spellHit'; team: Team; cardId: string; x: number; y: number; radius: number; effect: SpellEffect; duration: number }
   | { type: 'drop'; team: Team; cardId: string; x: number; y: number; fromX: number; fromY: number; delay: number }
   | { type: 'dropLand'; team: Team; cardId: string; x: number; y: number }
+  /** Geschoss mit Flächenschaden schlägt auf (nur für Klang und Anzeige) */
+  | { type: 'impact'; team: Team; defId: string; x: number; y: number; radius: number }
   /** Absturz (Heißluftballon): Aufprall mit Flächenschaden am Boden */
   | { type: 'crash'; team: Team; defId: string; x: number; y: number; radius: number }
   | { type: 'reveal'; id: number }
@@ -910,6 +912,7 @@ export class Match {
         p.alive = false;
         p.x = p.tx;
         p.y = p.ty;
+        if (p.splashRadius > 0) this.events.push({ type: 'impact', team: p.team, defId: p.visual, x: p.tx, y: p.ty, radius: p.splashRadius });
         if (t && t.alive) this.applyHit(p.team, t, p.damage, p.splashRadius, p.targets, p.tx, p.ty, p.poison);
         else if (p.splashRadius > 0) {
           for (const v of splashVictims({ x: p.tx, y: p.ty }, p.splashRadius, p.team, p.targets, this.entities)) {

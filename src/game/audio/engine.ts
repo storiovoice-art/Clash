@@ -3,7 +3,7 @@
 //   Effekte (Einheiten, Zauber/Türme, Oberfläche; je mit leichtem Kompressor) ─┤→ Master (Reserve) → Begrenzer → Ausgang
 // Die Lautstärkeregler wirken auf die Hauptbusse "Musik" und "Effekte". Alle Pegeländerungen
 // werden geglättet (setTargetAtTime). Dazu eine kleine Diagnose (Zustand, Stimmen, Spitzen, Aussetzer).
-import { getAudioConfig, type CompressorDef } from '../../logic/audio/audioConfig';
+import { getAudioConfig, makeupDb, type CompressorDef } from '../../logic/audio/audioConfig';
 
 export type SfxBus = 'units' | 'world' | 'ui';
 
@@ -39,13 +39,17 @@ export class AudioEngine {
   constructor(ctx: AudioContext) {
     const cfg = getAudioConfig().bus;
     this.ctx = ctx;
-    const comp = (d: CompressorDef) => {
+    // Kompressor mit Ausgleich seiner automatischen Aufholverstärkung: macht nie lauter, senkt nur Spitzen
+    const comp = (d: CompressorDef, next: AudioNode): DynamicsCompressorNode => {
       const c = ctx.createDynamicsCompressor();
       c.threshold.value = d.threshold;
       c.knee.value = d.knee;
       c.ratio.value = d.ratio;
       c.attack.value = d.attack;
       c.release.value = d.release;
+      const g = ctx.createGain();
+      g.gain.value = cfg.compensateMakeup ? Math.pow(10, -makeupDb(d) / 20) : 1;
+      c.connect(g).connect(next);
       return c;
     };
     // Master: feste Reserve (≥ 6 dB), danach Begrenzer
@@ -54,8 +58,7 @@ export class AudioEngine {
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.probe = new Float32Array(this.analyser.fftSize);
-    const limiter = comp(cfg.limiter);
-    this.master.connect(limiter).connect(ctx.destination);
+    this.master.connect(comp(cfg.limiter, ctx.destination));
     this.master.connect(this.analyser);
     // Musik
     this.music = ctx.createGain();
@@ -68,7 +71,7 @@ export class AudioEngine {
     this.fx.connect(this.master);
     const mk = (): GainNode => {
       const g = ctx.createGain();
-      g.connect(comp(cfg.subCompressor)).connect(this.fx);
+      g.connect(comp(cfg.subCompressor, this.fx));
       return g;
     };
     this.sub = { units: mk(), world: mk(), ui: mk() };

@@ -8,7 +8,8 @@ import { createCardView, type CardView } from '../cardView';
 import { FigureLayer } from '../figureLayer';
 import { setPageBackground } from '../menuUi';
 import { keepScreenOn, vibrate } from '../native';
-import { musicStinger, playSound, setMusicIntense, setMusicScene, unlockAudio } from '../sound';
+import type { SoundLookup } from '../../logic/audio/soundEvents';
+import { musicStinger, playMatchSounds, playSound, setMusicIntense, setMusicScene, stopMatchSounds, unlockAudio } from '../sound';
 import { getMusicConfig } from '../../logic/music/musicConfig';
 import { loadSave, persist, type EffectsQuality } from '../storage';
 import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
@@ -97,6 +98,17 @@ const DEPTH_UI = 10000;
 
 export class BattleScene extends BaseScene {
   private match!: Match;
+  /** Für die Spielklänge: Einheit und Karte zu einem Ereignis nachschlagen (nur lesend) */
+  private readonly soundLookup: SoundLookup = {
+    unit: (id) => {
+      const e = this.match.entities.find((u) => u.id === id);
+      return e ? { defId: e.defId, x: e.x } : null;
+    },
+    card: (cardId) => {
+      const c = this.match.card(cardId);
+      return c ? { type: c.type, unit: c.unit } : null;
+    },
+  };
   private bot: Bot | null = null;
   private mode: ModeId = 'duel';
   private difficulty: Difficulty = 'medium';
@@ -186,7 +198,10 @@ export class BattleScene extends BaseScene {
     this.dmgPool = [];
     this.dmgNext = 0;
     keepScreenOn(prefs.keepScreenOn);
-    this.events.once('shutdown', () => keepScreenOn(false));
+    this.events.once('shutdown', () => {
+      keepScreenOn(false);
+      stopMatchSounds();
+    });
     this.mode = data.mode ?? 'duel';
     this.difficulty = data.difficulty ?? 'medium';
     const save = loadSave();
@@ -879,7 +894,7 @@ export class BattleScene extends BaseScene {
     const w = this.toWorld(px, py);
     const res = this.match.playCard(0, index, w.x, w.y);
     if (res.ok) {
-      playSound('card');
+      // Klang zum Platzieren kommt aus dem Ereignis 'cardPlayed' (ein Klang je Karte)
       vibrate('light');
       this.deselect();
       this.refreshHand();
@@ -982,13 +997,14 @@ export class BattleScene extends BaseScene {
   }
 
   private handleEvents(events: MatchEvent[]): void {
+    // Klänge kommen aus den Ereignissen der Spiellogik (exakter Zeitpunkt des Schadens bzw. Abschusses)
+    playMatchSounds(events, this.soundLookup, this.match.arena.width);
     for (const ev of events) {
       switch (ev.type) {
         case 'hit': {
           const tv = this.towerViews.get(ev.id);
           const sparkMul = this.fx === 'high' ? 1 : this.fx === 'medium' ? 0.5 : 0;
           if (tv) {
-            playSound('hit');
             if (Math.random() < 0.5 * sparkMul) this.spark(ev.x, ev.y, 0xfff0c0);
           } else if (Math.random() < 0.25 * sparkMul) {
             this.spark(ev.x, ev.y, 0xffffff);
@@ -998,12 +1014,10 @@ export class BattleScene extends BaseScene {
         }
         case 'death': {
           if (ev.kind === 'tower') break;
-          playSound('death');
           this.figures.handleEvent(ev);
           break;
         }
         case 'towerDestroyed': {
-          playSound('tower');
           vibrate('heavy');
           if (this.fx !== 'low') this.cameras.main.shake(220, this.fx === 'high' ? 0.006 : 0.003);
           for (let i = 0, n = this.fx === 'high' ? 6 : this.fx === 'medium' ? 3 : 1; i < n; i++) this.puff(ev.x + (Math.random() - 0.5) * 2, ev.y + (Math.random() - 0.5) * 2, 0x8a8496, false, 1.8);
@@ -1012,7 +1026,6 @@ export class BattleScene extends BaseScene {
         }
         case 'ability': {
           this.figures.handleEvent(ev);
-          playSound('spell');
           if (ev.ability === 'erdbeben' && this.fx !== 'low') this.cameras.main.shake(180, this.fx === 'high' ? 0.005 : 0.0025);
           break;
         }
@@ -1055,7 +1068,6 @@ export class BattleScene extends BaseScene {
           break;
         }
         case 'spellHit': {
-          playSound('spell');
           const potion = POTIONS[this.match.card(ev.cardId).icon];
           const arrows = this.match.card(ev.cardId).icon === 'arrowrain';
           const lightning = ev.cardId !== 'flammentopf' && !arrows && ev.effect === 'damage';
@@ -1081,14 +1093,12 @@ export class BattleScene extends BaseScene {
         }
         case 'crash': {
           // Heißluftballon schlägt auf
-          playSound('tower');
           if (this.fx !== 'low') this.cameras.main.shake(160, this.fx === 'high' ? 0.005 : 0.0025);
           this.puff(ev.x, ev.y, 0xff8a3a, false, 1.6, false);
           this.figures.effect('crash', ev.x, ev.y, ev.radius);
           break;
         }
         case 'dropLand':
-          playSound('hit');
           this.puff(ev.x, ev.y, 0x9a7a52, false, 1.2, false);
           this.figures.effect('keg', ev.x, ev.y);
           break;

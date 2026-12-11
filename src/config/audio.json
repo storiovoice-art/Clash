@@ -15,10 +15,156 @@
   "bus": {
     "masterGain": 0.5,
     "smoothing": 0.03,
-    "limiter": { "threshold": -1.5, "knee": 0, "ratio": 20, "attack": 0.002, "release": 0.12 },
-    "subCompressor": { "threshold": -16, "knee": 6, "ratio": 2.5, "attack": 0.006, "release": 0.15 },
-    "musicScale": 1
+    "limiter": {
+      "threshold": -1.5,
+      "knee": 0,
+      "ratio": 20,
+      "attack": 0.002,
+      "release": 0.12
+    },
+    "subCompressor": {
+      "threshold": -16,
+      "knee": 0,
+      "ratio": 2.5,
+      "attack": 0.006,
+      "release": 0.15
+    },
+    "musicScale": 1,
+    "compensateMakeup": true
   },
-  "intro": { "minSeconds": 2, "maxSeconds": 3, "fadeToMenu": 0.8, "unlockWaitMs": 400 },
-  "diagnostics": { "intervalMs": 250, "clipLevel": 0.98, "dropoutMs": 60 }
+  "intro": {
+    "minSeconds": 2,
+    "maxSeconds": 3,
+    "fadeToMenu": 0.8,
+    "unlockWaitMs": 400
+  },
+  "diagnostics": {
+    "intervalMs": 250,
+    "clipLevel": 0.98,
+    "dropoutMs": 60
+  },
+  "sfx": {
+    "_info": "Spielklänge: je Karte ein Platzieren-Klang (cards), je Einheit ein Angriffsklang (units). Zauber und Helden-Fähigkeiten haben eigene Klänge. Alle Klänge werden beim Laden einmal in kurze Puffer gerendert (variants Varianten). peaks = Spitzenpegel je Art vor dem Master; budget = höchste Summe aller gleichzeitigen Stimmen (×masterGain ergibt die Spitze am Master).",
+    "sampleRate": 32000,
+    "variants": 3,
+    "maxLength": 0.4,
+    "spellMaxLength": 0.9,
+    "voices": {
+      "all": 10,
+      "reduced": 5
+    },
+    "perFamily": 2,
+    "minGap": 0.09,
+    "groupLog": 0.35,
+    "groupMax": 1.6,
+    "budget": 1.2,
+    "minGain": 0.25,
+    "pitchJitter": 0.03,
+    "tonalJitter": 0.006,
+    "tonalRefMidi": 69,
+    "tonalSpread": 2,
+    "panMax": 0.4,
+    "duck": {
+      "db": 2.5,
+      "seconds": 0.15,
+      "kinds": [
+        "tower",
+        "spell",
+        "ability"
+      ]
+    },
+    "peaks": {
+      "place": 0.1,
+      "melee": 0.12,
+      "ranged": 0.12,
+      "impact": 0.08,
+      "ability": 0.2,
+      "spell": 0.22,
+      "tower": 0.3
+    },
+    "priority": {
+      "tower": 5,
+      "spell": 5,
+      "ability": 4,
+      "ranged": 3,
+      "impact": 3,
+      "melee": 2,
+      "place": 1
+    },
+    "bus": {
+      "place": "units",
+      "melee": "units",
+      "ranged": "units",
+      "impact": "units",
+      "ability": "world",
+      "spell": "world",
+      "tower": "world"
+    },
+    "units": {
+      "skelett": "knochen",
+      "ritter": "schwert",
+      "babydrache": "flammeklein",
+      "drache": "flamme",
+      "steinkatapult": "katapult",
+      "schleimgolem": "schleim",
+      "schleim": "schleim",
+      "armbrustschuetzin": "armbrust",
+      "knochenturm": "knochenbolzen",
+      "magier": "feuerball",
+      "hexe": "gift",
+      "riese": "stampfen",
+      "schwarzskelett": "bombenfass",
+      "geist": "schimmer",
+      "graeber": "erdgrab",
+      "kobold": "kobold",
+      "fledermaus": "fledermaus",
+      "armbrustschuetze": "armbrust",
+      "rammbock": "holz",
+      "kanonenturm": "kanone",
+      "sigmarider": "hufe",
+      "riesenkobold": "stampfen",
+      "samurai": "klinge",
+      "heissluftballon": "ballon",
+      "bogenschuetzin": "bogen",
+      "speerwerfer": "speer",
+      "schildwache": "schild",
+      "greif": "schrei",
+      "luftabwehrturm": "flak"
+    },
+    "cards": {
+      "koboldfass": "fass"
+    },
+    "spells": {
+      "pfeilhagel": "zauber_pfeile",
+      "blitztrank": "zauber_blitz",
+      "eistrank": "zauber_eis",
+      "wuttrank": "zauber_wut",
+      "klonzauber": "zauber_klon",
+      "flammentopf": "zauber_feuer"
+    },
+    "abilities": {
+      "flammenring": "faehigkeit_flammenring",
+      "schildwall": "faehigkeit_schildwall",
+      "erdbeben": "faehigkeit_erdbeben",
+      "totenruf": "faehigkeit_totenruf",
+      "feuerraserei": "faehigkeit_feuerraserei",
+      "schleimflut": "faehigkeit_schleimflut"
+    },
+    "tower": "turm",
+    "crash": "ballon",
+    "tonal": [
+      "feuerball",
+      "gift",
+      "schimmer",
+      "zauber_blitz",
+      "zauber_eis",
+      "zauber_wut",
+      "zauber_klon",
+      "zauber_feuer",
+      "faehigkeit_flammenring",
+      "faehigkeit_totenruf",
+      "faehigkeit_feuerraserei",
+      "faehigkeit_schildwall"
+    ]
+  }
 }

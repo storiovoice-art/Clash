@@ -80,3 +80,33 @@ Alle Stücke aller Kits (Tests `tests/audioMusic.test.ts`): 0 übersteuerte Samp
   (Diagnose: „Startsound: blockiert“), und die Menümusik beginnt bei der ersten Berührung.
 * Hinweis: Die Musik-Lautstärke steht in neuen Spielständen weiterhin auf 0 (Verhalten seit Version 0.1).
   Der Startsound folgt der Musik-Lautstärke und ist dann nicht zu hören.
+
+## 5. Spielklänge und Mixer
+
+* **Nur Platzieren und Angreifen:** Je Karte ein Platzieren-Klang (Schwärme ein gemeinsamer), je Einheit ein
+  Angriffsklang. Keine Lauf-, Atem-, Leerlauf- oder Todesklänge, keine Schleifen. Turm-Zerstörung behält
+  ihren Klang. Zauber: ein Klang für Platzieren und Wirken. Helden-Fähigkeiten: je ein eigener Klang.
+* **Auslöser:** ausschließlich Ereignisse der Spiellogik (`src/logic/audio/soundEvents.ts`): `cardPlayed`,
+  `spellCast`, `attack` (Nahkampf im Moment des Treffers, Fernkampf im Moment des Abschusses), `impact`
+  (neues, rein beschreibendes Ereignis beim Aufprall eines Geschosses mit Flächenschaden), `dropLand`,
+  `crash`, `ability`, `towerDestroyed`. Die Arena-Türme schießen ohne Klang (sie sind keine Karten).
+* **Klangfamilien:** 27 Einheiten-Familien, 6 Zauber, 6 Helden-Fähigkeiten, Turm; je 3 Varianten
+  (`src/logic/audio/sfxRender.ts`). Zuordnung zu Einheiten, Karten, Zaubern und Fähigkeiten in
+  `src/config/audio.json` (`sfx`). Alle Klänge werden im Ladebildschirm einmal in Mono-Puffer gerendert
+  (222 Puffer, ca. 8,6 MB, unter Node ca. 0,3 s), höchstens 0,4 s lang (Zauber und Fähigkeiten 0,9 s).
+* **Mixer** (`src/logic/audio/mixer.ts`): höchstens 10 Stimmen (Reduziert 5), je Familie höchstens 2 und
+  mindestens 90 ms Abstand, weitere Treffer werden zu einer etwas lauteren Gruppen-Stimme zusammengefasst
+  (1 + 0,35·ln n, höchstens 1,6). Priorität Turm/Zauber > Fähigkeit > Fernkampf/Aufprall > Nahkampf >
+  Platzieren; bei voller Grenze wird die niedrigste Priorität verdrängt (20-ms-Ausblendung) oder der neue
+  Klang verworfen. Die Summe der Spitzen bleibt unter dem Budget 1,2: mit Musik bei voller Lautstärke
+  ergibt das am Master höchstens −1,4 dBFS (Stresstest mit 40 gleichzeitigen Ereignissen).
+* **Kompressoren:** WebAudio-Kompressoren verstärken automatisch nach (Unterbusse +5,8 dB, Begrenzer
+  +0,9 dB). Das wird direkt dahinter exakt ausgeglichen (Kennlinie ohne Knie). In Chromium gemessen: unter
+  der Schwelle Faktor 1,000, darüber nur leiser – der Kompressor macht nie lauter.
+* **Stimmung:** tonale Klänge (Feuerball, Gift, Geist, Zauber, magische Fähigkeiten) werden auf einen Ton der
+  Tonleiter des gewählten Kits gelegt (±2 Stufen um A4, Abweichung ±0,6 %). Perkussive Klänge bleiben neutral
+  (±3 %). Panning nach Feldposition (±0,4). Turm, Zauber und Fähigkeiten senken die Musik 150 ms um 2,5 dB.
+* **Einstellung „Angriffsgeräusche“:** Alle, Reduziert (5 Stimmen, kein Zusatz-Aufprall) oder Aus (keine
+  Angriffs- und Aufprallklänge). Effekte-Qualität „Niedrig“ wirkt wie Reduziert.
+* **Wiedergabe** (`src/game/audio/sfxPlayer.ts`): Puffer-Quelle → Lautstärke → Stereo-Position → Unterbus.
+  Ketten aus einem Pool, alle Knoten werden nach dem Ende getrennt.

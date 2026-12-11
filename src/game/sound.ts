@@ -2,20 +2,25 @@
 // Bus-Struktur, Begrenzer und Diagnose: audio/engine.ts. Musik: offline gerenderte Puffer
 // (audio/musicLibrary.ts), gesteuert vom MusicDirector. Lautstärken für Musik und Effekte getrennt.
 import { MusicDirector, type MusicScene } from '../logic/music/director';
-import { KIT_OFF, type StingerKind } from '../logic/music/musicConfig';
+import { KIT_OFF, kitById, type StingerKind } from '../logic/music/musicConfig';
+import { soundsFor, type SoundLookup } from '../logic/audio/soundEvents';
+import type { AttackSoundMode } from '../logic/audio/mixer';
+import type { MatchEvent } from '../logic/match';
 import { StartSoundGate } from '../logic/audio/startSound';
 import { getAudioConfig } from '../logic/audio/audioConfig';
 import { DEFAULT_MUSIC_KIT } from '../logic/progress/progressState';
 import { AudioEngine, type AudioDiagnostics, type SfxBus } from './audio/engine';
 import { MusicLibrary } from './audio/musicLibrary';
+import { SfxPlayer } from './audio/sfxPlayer';
 import { progression } from './progressStorage';
 import { loadSave } from './storage';
 
-type SoundName = 'click' | 'card' | 'hit' | 'death' | 'tower' | 'spell' | 'win' | 'lose' | 'error' | 'wave';
+type SoundName = 'click' | 'card' | 'spell' | 'win' | 'lose' | 'error' | 'wave';
 
 let engine: AudioEngine | null = null;
 let library: MusicLibrary | null = null;
 let director: MusicDirector | null = null;
+let sfx: SfxPlayer | null = null;
 let scene: MusicScene = 'loading';
 let intense = false;
 const lastPlayed: Partial<Record<SoundName, number>> = {};
@@ -38,6 +43,7 @@ export function audioEngine(): AudioEngine | null {
     library = new MusicLibrary(engine, () => (loadSave().settings.musicVolume > 0 ? 0 : 0.35));
     director = new MusicDirector(library, kitId());
     library.onReady = () => director?.tick();
+    sfx = new SfxPlayer(engine);
     director.setScene(scene);
     applyVolumes();
     window.setInterval(() => director?.tick(), 100);
@@ -60,9 +66,61 @@ export function applyVolumes(): void {
     library!.want(kitId());
     library!.pumpInBackground();
   }
+  if (s.sfxVolume > 0) sfxInBackground();
 }
 
-// ---------- einfache Oberflächen-Klänge (Block 3 ersetzt die Spielklänge) ----------
+// ---------- Spielklänge (vorgerendert, mit Mixer) ----------
+
+let sfxPumping = false;
+
+/** Restliche Spielklänge in kleinen Portionen rendern (ohne das Bild zu blockieren). */
+function sfxInBackground(): void {
+  if (!sfx || sfxPumping || sfx.progress >= 1) return;
+  sfxPumping = true;
+  const step = (): void => {
+    if (!sfx || sfx.pump(6)) {
+      sfxPumping = false;
+      return;
+    }
+    window.setTimeout(step, 0);
+  };
+  window.setTimeout(step, 0);
+}
+
+/** Ladebildschirm: Spielklänge im Zeitbudget rendern. Liefert true, wenn alle fertig (oder nicht nötig) sind. */
+export function pumpSfx(budgetMs: number): boolean {
+  if (!sfx || loadSave().settings.sfxVolume <= 0) return true;
+  return sfx.pump(budgetMs);
+}
+
+export function sfxLoadProgress(): number {
+  if (!sfx || loadSave().settings.sfxVolume <= 0) return 1;
+  return sfx.progress;
+}
+
+/** Angriffsgeräusche nach Einstellung; Effekte-Qualität "Niedrig" wirkt wie "Reduziert". */
+export function attackSoundMode(setting: AttackSoundMode, effects: string): AttackSoundMode {
+  return setting === 'all' && effects === 'low' ? 'reduced' : setting;
+}
+
+/** Spielklänge zu den Ereignissen eines Simulationsschritts (nur Platzieren, Angriff, Zauber, Fähigkeit, Turm). */
+export function playMatchSounds(events: readonly MatchEvent[], look: SoundLookup, arenaWidth: number): void {
+  const s = loadSave().settings;
+  if (s.sfxVolume <= 0) return;
+  const e = audioEngine();
+  if (!e || !sfx || e.ctx.state !== 'running') return;
+  sfx.setMode(attackSoundMode(s.attackSounds, s.effects));
+  const kit = kitById(kitId());
+  const key = kit ? { root: kit.root, scale: kit.scale } : null;
+  for (const ev of events) for (const r of soundsFor(ev, look)) sfx.play(r, arenaWidth, key);
+}
+
+/** Match verlassen: laufende Spielklänge leise beenden. */
+export function stopMatchSounds(): void {
+  sfx?.stopAll();
+}
+
+// ---------- einfache Oberflächen-Klänge (Menü, Knöpfe, Ergebnis) ----------
 
 function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0, bus: SfxBus = 'ui'): void {
   const e = audioEngine();
@@ -89,13 +147,12 @@ function tone(freq: number, dur: number, type: OscillatorType, vol: number, slid
   };
 }
 
-const MIN_GAP: Partial<Record<SoundName, number>> = { hit: 70, death: 90 };
+const MIN_GAP = 40;
 
 export function playSound(name: SoundName): void {
   if (loadSave().settings.sfxVolume <= 0) return;
   const now = performance.now();
-  const gap = MIN_GAP[name] ?? 0;
-  if (gap && now - (lastPlayed[name] ?? 0) < gap) return;
+  if (now - (lastPlayed[name] ?? 0) < MIN_GAP) return;
   lastPlayed[name] = now;
   switch (name) {
     case 'click':
@@ -104,18 +161,8 @@ export function playSound(name: SoundName): void {
     case 'card':
       tone(330, 0.12, 'triangle', 0.12, 520);
       break;
-    case 'hit':
-      tone(180, 0.05, 'square', 0.03, 90, 0, 'units');
-      break;
-    case 'death':
-      tone(240, 0.15, 'sawtooth', 0.04, 60, 0, 'units');
-      break;
-    case 'tower':
-      tone(110, 0.6, 'sawtooth', 0.12, 40, 0, 'world');
-      tone(70, 0.5, 'triangle', 0.14, 35, 0, 'world');
-      break;
     case 'spell':
-      tone(200, 0.3, 'triangle', 0.1, 70, 0, 'world');
+      tone(200, 0.3, 'triangle', 0.1, 70);
       break;
     case 'win':
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.12, undefined, i * 0.14));

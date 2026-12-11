@@ -9,7 +9,7 @@ import { getMusicConfig, KIT_OFF } from '../../logic/music/musicConfig';
 import { progression } from '../progressStorage';
 import { arena } from '../arenaStorage';
 import { chatSettings, updateChatSettings } from '../chatStorage';
-import { loadSave, persist, resetProgress, resetStats, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
+import { loadSave, persist, resetProgress, resetStats, type AttackSounds, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
 import { H, W } from '../ui';
 
 const TOP = 124;
@@ -81,6 +81,21 @@ export class SettingsScene extends MenuBase {
       ry += ROW;
       label(ry, 'Vibration');
       toggle(this, ctrlX - 46, ry, st.vibration, (v) => commit((s) => (s.vibration = v)));
+      ry += ROW;
+      label(ry, 'Angriffsgeräusche', 'Reduziert: halbe Stimmenzahl');
+      segmented<AttackSounds>(
+        this,
+        ctrlX - 165,
+        ry,
+        330,
+        [
+          { value: 'all', label: 'Alle' },
+          { value: 'reduced', label: 'Reduziert' },
+          { value: 'off', label: 'Aus' },
+        ],
+        st.attackSounds,
+        (v) => commit((s) => (s.attackSounds = v)),
+      );
       ry += ROW;
       label(ry, 'Startsound', 'Kurzer Klang beim Spielstart');
       toggle(this, ctrlX - 46, ry, st.startSound, (v) => commit((s) => (s.startSound = v)));
