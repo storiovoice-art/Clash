@@ -1,7 +1,7 @@
 // Lädt und prüft die Konfiguration (cards.json + balance.json).
 import cardsJson from '../config/cards.json';
 import balanceJson from '../config/balance.json';
-import type { Balance, CardDef, GameConfig, UnitDef } from './types';
+import { TARGET_TYPES, type Balance, type CardDef, type GameConfig, type UnitDef } from './types';
 
 interface RawCards {
   units: Record<string, Omit<UnitDef, 'id'>>;
@@ -56,8 +56,9 @@ export function validateConfig(cfg: GameConfig): string[] {
   for (const u of Object.values(cfg.units)) {
     if (!(u.hp > 0)) errs.push(`${u.id}: hp muss > 0 sein`);
     if (!(u.attackSpeed > 0)) errs.push(`${u.id}: attackSpeed muss > 0 sein`);
-    if (!['ground', 'all', 'buildings'].includes(u.targets)) errs.push(`${u.id}: targets ungültig`);
+    if (!TARGET_TYPES.includes(u.targets)) errs.push(`${u.id}: targets ungültig`);
     if (u.deathSpawn && !cfg.units[u.deathSpawn.unit]) errs.push(`${u.id}: deathSpawn-Einheit fehlt`);
+    if (u.deathDamage && !(u.deathDamage.damage > 0 && u.deathDamage.radius > 0 && u.deathDamage.delay >= 0)) errs.push(`${u.id}: deathDamage ungültig`);
   }
   const b = cfg.balance;
   const deckCheck = (deck: string[], label: string) => {

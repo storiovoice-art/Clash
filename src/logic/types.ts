@@ -1,7 +1,9 @@
 // Gemeinsame Typen der Spiellogik. Keine Abhängigkeit zu Phaser.
 
 export type Team = 0 | 1; // 0 = Spieler (unten), 1 = Gegner (oben)
-export type TargetType = 'ground' | 'all' | 'buildings';
+/** ground = Boden und Gebäude, all = alles, buildings = Türme und Gebäude, towers = nur Türme, air = nur Flieger */
+export type TargetType = 'ground' | 'all' | 'buildings' | 'towers' | 'air';
+export const TARGET_TYPES: TargetType[] = ['ground', 'all', 'buildings', 'towers', 'air'];
 export type CardType = 'troop' | 'spell' | 'building';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type ModeId = 'duel' | 'doubleMana' | 'randomDeck' | 'survival' | 'practice';
@@ -33,6 +35,17 @@ export interface UnitDef {
   poison?: PoisonDef | null;
   /** Wird nach einiger Laufzeit schneller (Rammbock). */
   charge?: { after: number; speedMultiplier: number } | null;
+  /** Absturz beim Tod: Flächenschaden am Boden nach delay Sekunden (Heißluftballon). */
+  deathDamage?: DeathDamageDef | null;
+}
+
+export interface DeathDamageDef {
+  damage: number;
+  radius: number;
+  /** Fallzeit bis zum Aufprall */
+  delay: number;
+  /** Anteil des Schadens an Türmen (Standard 1) */
+  towerDamageFactor?: number;
 }
 
 export interface PoisonDef {

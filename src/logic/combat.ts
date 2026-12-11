@@ -1,5 +1,5 @@
 // Kampfberechnung: Entitäten, Zielwahl und Schaden. Reine Funktionen ohne Darstellung.
-import type { PoisonDef, TargetType, Team, Vec } from './types';
+import type { DeathDamageDef, PoisonDef, TargetType, Team, Vec } from './types';
 
 export type EntityKind = 'unit' | 'building' | 'tower';
 export type TowerRole = 'guard' | 'throne';
@@ -38,6 +38,8 @@ export interface Entity {
   lifetime: number; // Gebäude: Restlaufzeit, sonst Infinity
   decayPerSecond: number;
   deathSpawn?: { unit: string; count: number } | null;
+  /** Absturzschaden beim Tod (mit Kartenlevel skaliert) */
+  deathDamage?: DeathDamageDef | null;
   waveId?: number;
   hpScale?: number;
   dmgScale?: number;
@@ -212,6 +214,10 @@ export function canTarget(targets: TargetType, target: Entity): boolean {
   switch (targets) {
     case 'buildings':
       return isStructure(target);
+    case 'towers':
+      return target.kind === 'tower';
+    case 'air':
+      return target.flying;
     case 'ground':
       return !target.flying;
     case 'all':

@@ -53,6 +53,8 @@ export type MatchEvent =
   | { type: 'spellHit'; team: Team; cardId: string; x: number; y: number; radius: number; effect: SpellEffect; duration: number }
   | { type: 'drop'; team: Team; cardId: string; x: number; y: number; fromX: number; fromY: number; delay: number }
   | { type: 'dropLand'; team: Team; cardId: string; x: number; y: number }
+  /** Absturz (Heißluftballon): Aufprall mit Flächenschaden am Boden */
+  | { type: 'crash'; team: Team; defId: string; x: number; y: number; radius: number }
   | { type: 'reveal'; id: number }
   | { type: 'emerge'; id: number; x: number; y: number }
   | { type: 'clone'; id: number; sourceId: number }
@@ -110,6 +112,18 @@ interface PendingSpell {
   level: number;
 }
 
+/** Fallende Einheit (Heißluftballon), die beim Aufprall Flächenschaden macht. */
+interface PendingCrash {
+  team: Team;
+  defId: string;
+  x: number;
+  y: number;
+  timer: number;
+  damage: number;
+  radius: number;
+  towerDamageFactor: number;
+}
+
 /** Wirkzone eines Zaubers mit Dauer (Wuttrank). */
 export interface SpellZone {
   team: Team;
@@ -138,6 +152,7 @@ export class Match {
   projectiles: Projectile[] = [];
   pendingSpells: PendingSpell[] = [];
   pendingDrops: PendingSpell[] = [];
+  pendingCrashes: PendingCrash[] = [];
   zones: SpellZone[] = [];
   events: MatchEvent[] = [];
   players: [PlayerState, PlayerState];
@@ -285,6 +300,7 @@ export class Match {
       lifetime: isBuilding && def.lifetime ? def.lifetime : Infinity,
       decayPerSecond: isBuilding && def.lifetime ? hp / def.lifetime : 0,
       deathSpawn: def.deathSpawn ?? null,
+      deathDamage: def.deathDamage ? { ...def.deathDamage, damage: Math.round(def.deathDamage.damage * dmgScale) * lf.damage } : null,
       waveId: opts.waveId,
       hpScale,
       dmgScale,
@@ -594,6 +610,7 @@ export class Match {
     if (!this.result) this.updateProjectiles(dt);
     if (!this.result) this.updateSpells(dt);
     if (!this.result) this.updateDrops(dt);
+    if (!this.result) this.updateCrashes(dt);
     this.separate();
     this.entities = this.entities.filter((e) => e.alive || e.kind === 'tower');
     this.projectiles = this.projectiles.filter((p) => p.alive);
@@ -840,6 +857,10 @@ export class Match {
       this.onTowerDestroyed(v, byTeam);
       return;
     }
+    if (v.deathDamage) {
+      const dd = v.deathDamage;
+      this.pendingCrashes.push({ team: v.team, defId: v.defId, x: v.x, y: v.y, timer: dd.delay, damage: dd.damage, radius: dd.radius, towerDamageFactor: dd.towerDamageFactor ?? 1 });
+    }
     if (v.deathSpawn) {
       this.spawnFormation(v.team, v.deathSpawn.unit, v.deathSpawn.count, v.x, v.y, {
         deployDelay: 0.3,
@@ -987,6 +1008,21 @@ export class Match {
         e.rageDamage = sp.damageMultiplier ?? 1.25;
       }
     }
+  }
+
+  /** Abgestürzte Einheiten schlagen auf: Flächenschaden an gegnerischen Bodenzielen (auch Türmen). */
+  private updateCrashes(dt: number): void {
+    if (!this.pendingCrashes.length) return;
+    for (const c of this.pendingCrashes) {
+      c.timer -= dt;
+      if (c.timer > 0 || this.result) continue;
+      this.events.push({ type: 'crash', team: c.team, defId: c.defId, x: c.x, y: c.y, radius: c.radius });
+      for (const v of splashVictims({ x: c.x, y: c.y }, c.radius, c.team, 'ground', this.entities)) {
+        this.damageEntity(v, v.kind === 'tower' ? Math.round(c.damage * c.towerDamageFactor) : c.damage, c.team);
+        if (this.result) break;
+      }
+    }
+    this.pendingCrashes = this.pendingCrashes.filter((c) => c.timer > 0);
   }
 
   /** Geworfene Fässer landen und setzen ihre Einheiten frei. */

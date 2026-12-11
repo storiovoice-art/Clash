@@ -245,7 +245,7 @@ export class Bot {
       if (e.flying) t.airValue += v;
       if (e.maxHp < 400 && e.kind === 'unit') t.swarm++;
       if (e.maxHp > t.tankHp) t.tankHp = e.maxHp;
-      if (e.targets === 'buildings') t.buildingTargeters = true;
+      if (e.targets === 'buildings' || e.targets === 'towers') t.buildingTargeters = true;
       if (!t.front || lp.y > t.front.y) t.front = lp;
     }
     for (const t of out) {
@@ -297,8 +297,10 @@ export class Bot {
     const u = cfg.units[card.unit!];
     const count = card.count ?? 1;
     let s = 0;
-    const hitsAir = u.targets === 'all';
-    if (u.targets === 'buildings') s -= 6;
+    const hitsAir = u.targets === 'all' || u.targets === 'air';
+    if (u.targets === 'buildings' || u.targets === 'towers') s -= 6;
+    // Luftabwehr: nur gegen Flieger sinnvoll
+    if (u.targets === 'air' && t.airValue <= 0) return -99;
     if (t.airValue > 0 && !hitsAir) s -= t.airValue >= t.value * 0.6 ? 8 : 2;
     s += (dps(u.damage, u.attackSpeed) * count) / 60 + (u.hp * count) / 900;
     if (t.swarm >= 4) {
@@ -690,7 +692,7 @@ export class Bot {
         if (u.flying) s += 2;
         if (u.splashRadius > 0) s += 2;
         if ((o.card.count ?? 1) >= 3) s += 1;
-        if (u.targets === 'buildings') s -= 4;
+        if (u.targets === 'buildings' || u.targets === 'towers') s -= 4;
         return { o, s };
       })
       .sort((x, y) => y.s - x.s);

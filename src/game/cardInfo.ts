@@ -8,6 +8,8 @@ const TARGET_TEXT: Record<string, string> = {
   ground: 'Boden & Gebäude',
   all: 'Boden, Luft & Gebäude',
   buildings: 'Nur Gebäude/Türme',
+  towers: 'Nur Türme',
+  air: 'Nur Luft',
 };
 
 export function cardTypeName(card: CardDef): string {
