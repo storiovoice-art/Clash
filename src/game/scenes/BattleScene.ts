@@ -8,7 +8,8 @@ import { createCardView, type CardView } from '../cardView';
 import { FigureLayer } from '../figureLayer';
 import { setPageBackground } from '../menuUi';
 import { keepScreenOn, vibrate } from '../native';
-import { playSound, unlockAudio } from '../sound';
+import { musicStinger, playSound, setMusicIntense, setMusicScene, unlockAudio } from '../sound';
+import { getMusicConfig } from '../../logic/music/musicConfig';
 import { loadSave, persist, type EffectsQuality } from '../storage';
 import { BaseScene, button, C, formatTime, H, panel, txt, W } from '../ui';
 import type { ResultData } from './ResultScene';
@@ -171,6 +172,7 @@ export class BattleScene extends BaseScene {
   create(data: BattleData): void {
     this.setupCamera();
     this.zoneFlash = null;
+    setMusicScene('match');
     // Menü-Hintergrund läuft im Match nicht mit
     if (this.scene.isActive('Background') || this.scene.isPaused('Background')) this.scene.stop('Background');
     setPageBackground('battle');
@@ -1336,6 +1338,10 @@ export class BattleScene extends BaseScene {
     // Handkarten: ausgegraut ohne genug Mana
     this.handViews.forEach((hv, i) => hv.setAffordable(p.mana.canAfford(m.card(p.deck.hand[i]).cost)));
 
+    // Musik: Endphase in der letzten Minute (Doppel-Mana) und in der Verlängerung
+    const timed = m.modeDef.timed && this.mode !== 'practice' && this.mode !== 'survival';
+    setMusicIntense(!this.ended && (m.phase === 'overtime' || (timed && m.timeRemaining <= getMusicConfig().intenseFromSecondsLeft)));
+
     // Zeit und Kronen
     if (this.mode === 'survival') {
       const w = m.waves!;
@@ -1390,6 +1396,7 @@ export class BattleScene extends BaseScene {
     this.heroHud?.setShown(false);
     this.deselect();
     const r = this.match.result!;
+    musicStinger(r.winner === 0 ? 'victory' : 'defeat');
     // Bot sagt am Ende meist "Good Game" oder "Well Played" (rein kosmetisch)
     this.chat.end(r.winner, this.chatNow());
     if (this.actx) return this.finishArena();

@@ -19,6 +19,7 @@ export interface ResultData {
 }
 
 export class ResultScene extends MenuBase {
+  protected keepMusic = true;
   constructor() {
     super('Result');
   }

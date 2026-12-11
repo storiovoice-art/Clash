@@ -1,0 +1,172 @@
+{
+  "_info": "Musik-Kits: eigene Kompositionen als Musterdaten, per WebAudio im Spiel erzeugt. Tonart: root (MIDI-Ton) und scale. Akkorde je Takt als Stufe (1-7, Präfix b/#, Zusatz M = Dur, m = Moll). Melodie je Takt: Stufe:Länge in Schritten (' = Oktave höher, , = tiefer, b/# = erniedrigt/erhöht, r = Pause). Bass und Arpeggio relativ zum Akkord: R, 3, 5, 8, 10, 12. Schlagzeug je Stimme: x = betont, o = leise, . = nichts (Länge = Schritte je Takt, wird wiederholt). files (später): Pfade zu OGG-Dateien je Abschnitt; wird noch nicht genutzt.",
+  "default": "burghalle",
+  "crossfade": 0.8,
+  "lookahead": 0.35,
+  "previewSeconds": 10,
+  "intenseFromSecondsLeft": 60,
+  "kits": [
+    {
+      "id": "burghalle",
+      "name": "Burghalle",
+      "description": "Majestätisch: getragene Streicher und Blechbläser, Pauken, Moll.",
+      "files": null,
+      "root": 50,
+      "scale": "minor",
+      "mix": 1,
+      "voices": { "pad": "strings", "lead": "brass", "bass": "cello", "arp": "pizz" },
+      "sections": {
+        "menu": {
+          "tempo": 66,
+          "chords": ["1", "6", "3", "7", "1", "4", "5M", "1"],
+          "melody": ["5:8 4:4 3:4", "3:12 1:4", "5:8 3:4 5:4", "4:16", "1':8 7:4 6:4", "6:8 4:8", "#7:8 2':4 #7:4", "1':16"],
+          "leadVolume": 0.55,
+          "bass": "R:16",
+          "arp": "R:4 5:4 8:4 5:4",
+          "drums": { "timpani": "x.......o......." }
+        },
+        "match": {
+          "tempo": 100,
+          "chords": ["1", "7", "6", "5M", "1", "4", "6", "5M"],
+          "melody": ["1:4 1:2 1:2 3:4 5:4", "4:8 2:4 7,:4", "3:4 3:2 3:2 6:4 1':4", "#7:8 5:8", "5:4 5:2 5:2 1':4 3':4", "1':8 6:4 4:4", "3:8 4:4 6:4", "5:8 #7,:4 2:4"],
+          "bass": "R:6 R:2 5:4 R:4",
+          "arp": "R:4 5:4 8:4 5:4",
+          "drums": { "timpani": "x.......x...o.o.", "boom": "x.......x......." }
+        },
+        "intense": {
+          "tempo": 126,
+          "chords": ["1", "6", "7", "5M", "1", "6", "4", "5M"],
+          "melody": ["5:2 5:2 5:2 5:2 1':4 5:4", "6:4 4:4 3:4 1:4", "7,:4 2:4 4:4 5:4", "#7:4 2':4 5:8", "1':4 5:4 3':4 1':4", "6:4 1':4 6:4 4:4", "4:4 6:4 2':4 1':4", "#7:8 2':4 #7:4"],
+          "bass": "R:2 R:2 R:2 R:2 5:2 5:2 R:2 R:2",
+          "arp": "R:2 5:2 8:2 5:2 R:2 5:2 8:2 5:2",
+          "drums": { "timpani": "x.x.x...x.x.x.oo", "snare": "....x.......x...", "boom": "x.......x......." }
+        }
+      },
+      "stingers": {
+        "victory": { "tempo": 108, "melody": "1:2 3:2 5:2 1':2 r:2 3':2 5':12", "chord": "1M", "chordAt": 10, "length": 32 },
+        "defeat": { "tempo": 72, "melody": "5:4 4:4 3:4 2:4 1:16", "chord": "1", "chordAt": 16, "length": 32 }
+      }
+    },
+    {
+      "id": "taverne",
+      "name": "Taverne",
+      "description": "Fröhlich: gezupfte Laute und Flöte, Handtrommel, Dur.",
+      "files": null,
+      "root": 55,
+      "scale": "major",
+      "mix": 1,
+      "voices": { "pad": "drone", "lead": "flute", "bass": "lutebass", "arp": "lute" },
+      "sections": {
+        "menu": {
+          "tempo": 60,
+          "stepsPerBeat": 6,
+          "stepsPerBar": 12,
+          "chords": ["1", "4", "1", "5", "1", "4", "5", "1"],
+          "melody": ["3:4 2:2 1:4 2:2", "4:6 6:4 5:2", "5:4 3:2 5:4 1':2", "2':6 7:6", "3:4 2:2 1:4 3:2", "4:4 6:2 1':6", "7:4 6:2 5:4 2:2", "1:12"],
+          "leadVolume": 0.7,
+          "bass": "R:6 5:6",
+          "arp": "R:2 5:2 8:2 10:2 8:2 5:2",
+          "drums": { "handdrum": "x.....o.....", "shaker": "..o..o..o..o" }
+        },
+        "match": {
+          "tempo": 104,
+          "chords": ["1", "1", "4", "5", "1", "6", "4", "5"],
+          "melody": ["5:2 3:2 5:2 1':2 7:2 5:2 3:2 5:2", "1':4 7:2 6:2 5:4 3:4", "6:2 4:2 6:2 1':2 6:2 4:2 6:2 4:2", "5:4 7:4 2':4 7:4", "3:2 5:2 1':2 5:2 3:2 5:2 1':2 5:2", "3:2 6:2 1':2 6:2 3:4 1:4", "4:4 6:4 1':4 6:4", "5:4 2':4 7:4 5:4"],
+          "bass": "R:4 5:4 R:4 5:4",
+          "arp": "R:2 8:2 5:2 8:2 R:2 8:2 5:2 8:2",
+          "drums": { "handdrum": "x...o.o.x...o.o.", "shaker": "o.o.o.o.o.o.o.o." }
+        },
+        "intense": {
+          "tempo": 132,
+          "chords": ["1", "1", "4", "5", "1", "6", "4", "5"],
+          "melody": ["1':2 7:2 5:2 3:2 5:2 7:2 1':2 2':2", "3':4 2':2 1':2 7:4 5:4", "1':2 6:2 4:2 6:2 1':2 6:2 4:2 1':2", "2':2 7:2 5:2 7:2 2':4 7:4", "1':2 7:2 5:2 3:2 5:2 7:2 1':2 2':2", "3':2 1':2 6:2 1':2 3':4 6:4", "1':2 6:2 4:2 6:2 1':4 4':4", "2':2 1':2 7:2 6:2 5:8"],
+          "bass": "R:2 R:2 5:2 R:2 R:2 R:2 5:2 8:2",
+          "arp": "R:2 8:2 5:2 8:2 R:2 8:2 5:2 8:2",
+          "drums": { "handdrum": "x.o.x.o.x.o.x.oo", "shaker": "oooooooooooooooo" }
+        }
+      },
+      "stingers": {
+        "victory": { "tempo": 120, "melody": "5:2 1':2 3':2 5':10", "chord": "1", "chordAt": 6, "length": 24 },
+        "defeat": { "tempo": 84, "melody": "3:4 2:4 1:4 5,:12", "chord": "6", "chordAt": 12, "length": 28 }
+      }
+    },
+    {
+      "id": "katakomben",
+      "name": "Katakomben",
+      "description": "Düster: Orgel und Glocken, tiefer Bass, langsam.",
+      "files": null,
+      "root": 52,
+      "scale": "phrygian",
+      "mix": 1,
+      "voices": { "pad": "organ", "lead": "bells", "bass": "subbass", "arp": "organlow" },
+      "sections": {
+        "menu": {
+          "tempo": 56,
+          "chords": ["1", "2", "1", "7", "1", "6", "2", "1"],
+          "melody": ["5':8 r:8", "4':8 r:4 3':4", "5':4 3':4 1':8", "2':12 r:4", "r:8 5':8", "6':8 5':8", "4':4 2':4 r:8", "1':16"],
+          "leadVolume": 0.6,
+          "bass": "R:16",
+          "drums": { "heartbeat": "x..o............" }
+        },
+        "match": {
+          "tempo": 80,
+          "chords": ["1", "1", "2", "2", "7", "7", "6", "2"],
+          "melody": ["1':4 5:4 2':4 1':4", "3':8 1':8", "4':4 2':4 6:4 2':4", "1':8 2':8", "7:4 4':4 2':4 7:4", "6:8 4':8", "1':4 3':4 6':8", "2':8 1':8"],
+          "bass": "R:8 R:4 5:4",
+          "arp": "R:4 5:4 8:4 5:4",
+          "drums": { "heartbeat": "x.......x.......", "tom": "............o..." }
+        },
+        "intense": {
+          "tempo": 100,
+          "chords": ["1", "1", "2", "2", "7", "7", "6", "2"],
+          "melody": ["1':2 2':2 1':2 5:2 1':2 2':2 3':4", "5':4 3':4 2':4 1':4", "2':2 4':2 6':2 4':2 2':4 6:4", "1':4 2':4 1':8", "7:2 2':2 4':2 2':2 7:4 4':4", "6:4 7:4 1':8", "1':2 3':2 6':2 3':2 1':4 6:4", "2':8 1':8"],
+          "bass": "R:4 R:4 R:4 5:4",
+          "arp": "R:2 5:2 8:2 5:2 R:2 5:2 8:2 5:2",
+          "drums": { "heartbeat": "x...x...x...x...", "tom": "......o.....o.o." }
+        }
+      },
+      "stingers": {
+        "victory": { "tempo": 90, "melody": "1':2 3':2 5':2 1'':12", "chord": "1M", "chordAt": 6, "length": 28 },
+        "defeat": { "tempo": 60, "melody": "2':4 1':4 7:4 1':16", "chord": "1", "chordAt": 12, "length": 32 }
+      }
+    },
+    {
+      "id": "eisenfeuer",
+      "name": "Eisen und Feuer",
+      "description": "Aggressiv: schwere Trommeln, Fanfaren, treibender Bass.",
+      "files": null,
+      "root": 45,
+      "scale": "minor",
+      "mix": 0.9,
+      "voices": { "pad": "power", "lead": "fanfare", "bass": "drivebass" },
+      "sections": {
+        "menu": {
+          "tempo": 90,
+          "chords": ["1", "6", "7", "1", "1", "6", "4", "5M"],
+          "melody": ["1':8 5':8", "6':8 3':8", "7':8 2'':8", "1':16", "3':8 5':8", "1'':8 6':8", "4':8 6':8", "5':8 #7':8"],
+          "leadVolume": 0.45,
+          "bass": "R:8 R:8",
+          "drums": { "kick": "x.......x.......", "tom": "............o.o." }
+        },
+        "match": {
+          "tempo": 140,
+          "chords": ["1", "1", "6", "7", "1", "1", "4", "5M"],
+          "melody": ["1':4 1':2 1':2 3':4 5':4", "5':4 3':4 1':8", "6':4 6':2 6':2 1'':4 3':4", "7':4 2'':4 4':8", "1'':4 7':2 6':2 5':4 3':4", "5':4 3':4 1':8", "4':4 6':4 1'':4 6':4", "#7':8 5':8"],
+          "bass": "R:2 R:2 R:2 R:2 R:2 R:2 R:2 R:2",
+          "drums": { "kick": "x...x...x...x...", "snare": "....x.......x...", "hat": "x.x.x.x.x.x.x.x." }
+        },
+        "intense": {
+          "tempo": 160,
+          "chords": ["1", "1", "6", "7", "1", "1", "4", "5M"],
+          "melody": ["1'':2 1'':2 7':2 1'':2 3'':4 1'':4", "5':2 6':2 7':2 1'':2 5':8", "1'':2 1'':2 6':2 1'':2 3'':4 1'':4", "2'':4 7':4 5':4 4':4", "1'':2 1'':2 7':2 1'':2 3'':4 1'':4", "3'':2 2'':2 1'':2 7':2 1'':8", "4'':4 1'':4 6':4 4':4", "#7':4 2'':4 #7':4 5':4"],
+          "bass": "R:2 R:2 R:2 R:2 R:2 R:2 5:2 8:2",
+          "drums": { "kick": "x.x.x...x.x.x.x.", "snare": "....x..x....x...", "hat": "xxxxxxxxxxxxxxxx", "tom": "..............oo" }
+        }
+      },
+      "stingers": {
+        "victory": { "tempo": 132, "melody": "1':2 3':2 5':2 1'':2 r:2 1'':2 5'':12", "chord": "1M", "chordAt": 10, "length": 32 },
+        "defeat": { "tempo": 96, "melody": "5':4 b5':4 4':4 1':16", "chord": "1", "chordAt": 12, "length": 32 }
+      }
+    }
+  ]
+}

@@ -4,7 +4,9 @@ import { getConfig } from '../../logic/config';
 import type { Difficulty } from '../../logic/types';
 import { M } from '../art';
 import { confirmDialog, flash, inputBlocker, menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented, slider, toggle } from '../menuUi';
-import { applyVolumes, playSound } from '../sound';
+import { applyVolumes, musicPreviewing, playSound, previewMusicKit, setMusicKit, stopMusicPreview, unlockAudio } from '../sound';
+import { getMusicConfig, KIT_OFF } from '../../logic/music/musicConfig';
+import { progression } from '../progressStorage';
 import { arena } from '../arenaStorage';
 import { chatSettings, updateChatSettings } from '../chatStorage';
 import { loadSave, persist, resetProgress, resetStats, type ControlMode, type EffectsQuality, type HpBarMode, type Settings } from '../storage';
@@ -80,6 +82,62 @@ export class SettingsScene extends MenuBase {
       label(ry, 'Vibration');
       toggle(this, ctrlX - 46, ry, st.vibration, (v) => commit((s) => (s.vibration = v)));
       return ry + 30 - top;
+    });
+
+    section('Musik-Kit', (top) => {
+      const prog = progression();
+      const kits = [...getMusicConfig().kits.map((k) => ({ id: k.id, name: k.name, desc: k.description })), { id: KIT_OFF, name: 'Aus', desc: 'Keine Hintergrundmusik.' }];
+      const radios: { id: string; g: Phaser.GameObjects.Graphics }[] = [];
+      const previewBtns: { id: string; b: ReturnType<typeof menuButton> }[] = [];
+      const drawRadios = () => {
+        for (const r of radios) {
+          const on = (prog.data.musicKit || 'burghalle') === r.id;
+          r.g.clear();
+          r.g.lineStyle(3, on ? 0xf2c14e : 0x6a6fa6, 1);
+          r.g.strokeCircle(0, 0, 14);
+          if (on) {
+            r.g.fillStyle(0xf2c14e, 1);
+            r.g.fillCircle(0, 0, 8);
+          }
+        }
+      };
+      const refreshPreview = () => {
+        const p = musicPreviewing();
+        for (const pb of previewBtns) pb.b.setLabel(p === pb.id ? 'Stopp' : 'Anhören');
+      };
+      let ry = top + 10;
+      for (const k of kits) {
+        const rowY = ry + 38;
+        const hit = this.add.zone(x0 + 20 + (w - 230) / 2, rowY, w - 230, 76).setInteractive();
+        hit.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+          // Wischen zum Scrollen wählt nichts aus
+          if (Math.abs(ptr.y - ptr.downY) > 14) return;
+          unlockAudio();
+          prog.setMusicKit(k.id);
+          setMusicKit(k.id);
+          playSound('click');
+          drawRadios();
+        });
+        const g = this.add.graphics({ x: x0 + 44, y: rowY });
+        radios.push({ id: k.id, g });
+        mtxt(this, x0 + 70, rowY - 16, k.name, 22, M.text, { origin: [0, 0.5] });
+        mtxt(this, x0 + 70, rowY + 2, k.desc, 14, M.textDim, { origin: [0, 0], bold: false, wrap: w - 270, align: 'left' });
+        if (k.id !== KIT_OFF) {
+          const b = menuButton(this, ctrlX - 70, rowY, 140, 52, 'Anhören', () => {
+            unlockAudio();
+            if (musicPreviewing() === k.id) stopMusicPreview();
+            else previewMusicKit(k.id);
+            refreshPreview();
+          }, { size: 18 });
+          previewBtns.push({ id: k.id, b });
+        }
+        ry += 84;
+      }
+      drawRadios();
+      // Vorhören endet nach einigen Sekunden von selbst
+      this.time.addEvent({ delay: 500, loop: true, callback: refreshPreview });
+      this.events.once('shutdown', () => stopMusicPreview());
+      return ry + 4 - top;
     });
 
     section('Spiel', (top) => {
@@ -179,6 +237,8 @@ export class SettingsScene extends MenuBase {
       let ry = top + 40;
       menuButton(this, W / 2, ry, w - 60, 72, 'Statistiken zurücksetzen', () => this.askResetStats(), { icon: 'ui_trash', size: 24 });
       ry += 92;
+      menuButton(this, W / 2, ry, w - 60, 72, 'Münzen und Kartenlevel zurücksetzen', () => this.askResetEconomy(), { icon: 'ui_trash', size: 22 });
+      ry += 92;
       menuButton(this, W / 2, ry, w - 60, 72, 'Fortschritt zurücksetzen', () => this.askResetAll(), { style: 'danger', icon: 'ui_trash', size: 24 });
       ry += 52;
       mtxt(this, W / 2, ry, 'Alles wird nur auf diesem Gerät gespeichert.', 15, M.textDim, { bold: false });
@@ -211,6 +271,23 @@ export class SettingsScene extends MenuBase {
       () => {
         resetStats();
         flash(this, W / 2, H - 80, 'Statistiken zurückgesetzt');
+      },
+      () => this.closed(),
+    );
+  }
+
+  /** Nur Münzen, Kartenlevel und Heldenstatus zurücksetzen (alles andere bleibt). */
+  private askResetEconomy(): void {
+    if (this.dialog) return;
+    this.area.enabled = false;
+    this.dialog = confirmDialog(
+      this,
+      'Münzen und Kartenlevel zurücksetzen?',
+      'Alle Karten gehen auf Level 1, Helden werden wieder normale Karten und du startest mit den Startmünzen. Deck, Statistiken, ELO, Trophäen, Profil und Einstellungen bleiben.',
+      'Zurücksetzen',
+      () => {
+        progression().resetEconomy();
+        flash(this, W / 2, H - 80, 'Münzen und Kartenlevel zurückgesetzt');
       },
       () => this.closed(),
     );

@@ -31,6 +31,7 @@ export interface ArenaResultData {
 }
 
 export class ArenaResultScene extends MenuBase {
+  protected keepMusic = true;
   private res!: ArenaResultData;
 
   constructor() {

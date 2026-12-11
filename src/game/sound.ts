@@ -1,5 +1,10 @@
-// Soundeffekte und ruhige Hintergrundmusik per WebAudio (synthetisch, keine Dateien).
+// Soundeffekte und Hintergrundmusik (Musik-Kits) per WebAudio (synthetisch, keine Dateien).
 // Lautstärken für Musik und Effekte getrennt einstellbar.
+import { MusicDirector, type MusicScene } from '../logic/music/director';
+import type { StingerKind } from '../logic/music/musicConfig';
+import { DEFAULT_MUSIC_KIT } from '../logic/progress/progressState';
+import { WebAudioMusicOut } from './music/webAudioOut';
+import { progression } from './progressStorage';
 import { loadSave } from './storage';
 
 type SoundName = 'click' | 'card' | 'hit' | 'death' | 'tower' | 'spell' | 'win' | 'lose' | 'error' | 'wave';
@@ -121,62 +126,50 @@ export function unlockAudio(): void {
   if (s.musicVolume > 0) startMusic();
 }
 
-// ---------- Hintergrundmusik ----------
-// Langsame, ruhige Akkordfolge in d-Moll mit einzelnen Harfen-Tönen. Wird nur geplant,
-// wenn die Musik-Lautstärke > 0 ist; sehr geringe Rechenlast.
+// ---------- Hintergrundmusik (Musik-Kits) ----------
+// Eigene Kompositionen aus src/config/music.json, per WebAudio erzeugt. Die Steuerung
+// (MusicDirector) plant Töne mit Vorlauf; hier nur Taktgeber, Lautstärke und Zustand.
 
-const CHORDS = [
-  [146.83, 220.0, 293.66], // d
-  [116.54, 174.61, 233.08], // B
-  [130.81, 196.0, 261.63], // C
-  [110.0, 164.81, 220.0], // a
-];
-const MELODY = [293.66, 349.23, 392.0, 440.0, 523.25, 587.33];
-const BAR = 4; // Sekunden pro Akkord
-
+let director: MusicDirector | null = null;
 let musicTimer: number | null = null;
-let nextBarAt = 0;
-let barIndex = 0;
+let scene: MusicScene = 'menu';
+let intense = false;
 
-function pad(freq: number, t0: number, dur: number, vol: number): void {
-  if (!ctx || !musicBus) return;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.linearRampToValueAtTime(vol, t0 + dur * 0.35);
-  g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(musicBus);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.05);
+function musicOn(): boolean {
+  return loadSave().settings.musicVolume > 0 || !!director?.previewing;
 }
 
-function scheduleMusic(): void {
-  if (!ctx || !musicBus) return;
-  if (loadSave().settings.musicVolume <= 0) return stopMusic();
-  if (ctx.state !== 'running') return;
-  const now = ctx.currentTime;
-  if (nextBarAt < now) nextBarAt = now + 0.1;
-  while (nextBarAt < now + BAR * 1.5) {
-    const chord = CHORDS[barIndex % CHORDS.length];
-    for (const f of chord) pad(f, nextBarAt, BAR + 0.6, 0.05);
-    for (let i = 0; i < 2; i++) {
-      if (Math.random() < 0.6) {
-        const f = MELODY[Math.floor(Math.random() * MELODY.length)];
-        tone(f, 1.6, 'sine', 0.05, undefined, Math.max(0, nextBarAt - now) + i * (BAR / 2) + Math.random() * 0.4, musicBus);
-      }
-    }
-    nextBarAt += BAR;
-    barIndex++;
-  }
+function ensureDirector(): MusicDirector | null {
+  if (director) return director;
+  const a = audio();
+  if (!a || !musicBus) return null;
+  const out = new WebAudioMusicOut(
+    a,
+    musicBus,
+    () => loadSave().settings.effects === 'low',
+    () => (loadSave().settings.musicVolume > 0 ? 0 : 0.35),
+  );
+  director = new MusicDirector(out, progression().data.musicKit || DEFAULT_MUSIC_KIT);
+  director.setLowQuality(loadSave().settings.effects === 'low');
+  director.setScene(scene);
+  director.setIntense(intense);
+  return director;
+}
+
+function musicTick(): void {
+  if (!director) return;
+  // Lautstärke 0: nicht weiter planen (der Musik-Bus ist dann ohnehin stumm)
+  if (!musicOn()) return stopMusic();
+  if (ctx?.state !== 'running') return;
+  director.setLowQuality(loadSave().settings.effects === 'low');
+  director.tick();
 }
 
 export function startMusic(): void {
-  if (musicTimer !== null || loadSave().settings.musicVolume <= 0) return;
-  if (!audio()) return;
-  scheduleMusic();
-  musicTimer = window.setInterval(scheduleMusic, 1000);
+  if (musicTimer !== null || !musicOn()) return;
+  if (!ensureDirector()) return;
+  musicTick();
+  musicTimer = window.setInterval(musicTick, 100);
 }
 
 export function stopMusic(): void {
@@ -184,8 +177,56 @@ export function stopMusic(): void {
   musicTimer = null;
 }
 
-// App im Hintergrund: Audio anhalten (keine Musik, kein Akku-Verbrauch)
+/** Menü (auch Ladebildschirm), Kampf oder Ergebnis. */
+export function setMusicScene(s: MusicScene): void {
+  if (s === scene && s !== 'result') return;
+  scene = s;
+  if (s !== 'match') intense = false;
+  director?.setScene(s);
+}
+
+/** Endphase (letzte Minute, Doppel-Mana, Verlängerung). */
+export function setMusicIntense(on: boolean): void {
+  if (intense === on) return;
+  intense = on;
+  director?.setIntense(on);
+}
+
+/** Siegesfanfare bzw. Niederlagen-Jingle. */
+export function musicStinger(kind: StingerKind): void {
+  scene = 'result';
+  intense = false;
+  if (director && musicOn()) director.stinger(kind);
+  else director?.setScene('result');
+}
+
+/** Gewähltes Kit sofort übernehmen ('aus' = keine Musik). */
+export function setMusicKit(id: string): void {
+  director?.setKit(id);
+}
+
+/** In ein Kit hineinhören (auch wenn die Musik leise gestellt ist). */
+export function previewMusicKit(id: string): void {
+  const d = ensureDirector();
+  if (!d) return;
+  d.startPreview(id);
+  if (musicTimer === null) {
+    musicTick();
+    musicTimer = window.setInterval(musicTick, 100);
+  }
+}
+
+export function stopMusicPreview(): void {
+  director?.stopPreview();
+}
+
+export function musicPreviewing(): string | null {
+  return director?.previewing ?? null;
+}
+
+// App im Hintergrund: Audio anhalten (keine Musik, kein Akku-Verbrauch), danach weiter
 document.addEventListener('visibilitychange', () => {
+  director?.setHidden(document.hidden);
   if (!ctx) return;
   if (document.hidden) void ctx.suspend();
   else void ctx.resume();

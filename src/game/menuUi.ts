@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { buttonTexture, M, panelTexture, type ButtonStyle } from './art';
 import { vibrate } from './native';
-import { playSound, unlockAudio } from './sound';
+import { playSound, setMusicScene, unlockAudio } from './sound';
 import { BaseScene, FONT, FONT_TITLE, H, RENDER_SCALE, W } from './ui';
 
 export function mtxt(
@@ -458,9 +458,12 @@ export function flash(scene: Phaser.Scene, x: number, y: number, msg: string, co
 /** Grundlage aller Menü-Bildschirme: Nachthimmel im Hintergrund, Ein- und Ausblenden. */
 export abstract class MenuBase extends BaseScene {
   protected leaving = false;
+  /** Ergebnis-Bildschirme lassen Fanfare/Jingle ausklingen, statt sofort Menümusik zu starten */
+  protected keepMusic = false;
 
   protected initMenu(): void {
     this.leaving = false;
+    if (!this.keepMusic) setMusicScene('menu');
     this.input.enabled = true;
     const cam = this.cameras.main;
     cam.setZoom(RENDER_SCALE);
