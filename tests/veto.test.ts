@@ -1,5 +1,6 @@
 import { getArenaConfig } from '../src/logic/ladder/arenaConfig';
 import { JsonStore, MemoryKV } from '../src/logic/ladder/arenaState';
+import { mapIcons } from '../src/logic/ladder/series';
 import { ArenaService } from '../src/logic/ladder/service';
 import { generateTournament, normalizeTournament, opponentOf, playerIndex, playerSeries, playerSide, vetoPending, type Tournament } from '../src/logic/ladder/tournament';
 import type { MapStat } from '../src/logic/maps/mapPrefs';
@@ -258,6 +259,9 @@ describe('Map-Veto im Turnier', () => {
       }
       const order = [...s.maps];
       expect(order).toEqual(playOrder(s.veto!));
+      // Serien-Embed im Match zeigt die Maps in der gewählten Reihenfolge
+      expect(mapIcons(s).map((ic) => ic.map)).toEqual(order);
+      expect(mapIcons(s)[0].state).toBe('current');
       const eloBefore = svc.progress.stats.elo;
       let r = svc.recordTournamentMap(true);
       expect(r.rated).toBeNull();
@@ -272,6 +276,10 @@ describe('Map-Veto im Turnier', () => {
     expect(eloChanges).toBe(3);
     expect(svc.progress.history).toHaveLength(3);
     expect(trophy).not.toBeNull();
+    const me = trophy!.bracket.participants.findIndex((p) => p.isPlayer);
+    const mine = trophy!.bracket.rounds.flat().filter((s) => s.a === me || s.b === me);
+    expect(mine).toHaveLength(3);
+    for (const s of mine) expect(s.maps).toEqual(playOrder(s.veto!));
     for (const s of trophy!.bracket.rounds.flat()) {
       expect(s.maps).toHaveLength(s.bestOf);
       for (const m of s.maps) expect(svc.tournament()!.mapPool).toContain(m);

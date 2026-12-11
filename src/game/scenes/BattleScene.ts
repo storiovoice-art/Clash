@@ -31,7 +31,7 @@ import { ChatBubbles } from '../chatBubbles';
 import { emotePreview, ensureEmotes } from '../emotes/emoteBake';
 import { chatSettings, emoteSlots } from '../chatStorage';
 import { arena } from '../arenaStorage';
-import { nextMapFor } from '../mapStorage';
+import { mapPrefs, nextMapFor } from '../mapStorage';
 import { CLASSIC, drawDeco, mapPalette, type FieldPalette } from '../mapArt';
 import { arenaName } from '../../logic/ladder/elo';
 import type { ArenaResultData } from './ArenaResultScene';
@@ -1473,6 +1473,8 @@ export class BattleScene extends BaseScene {
     musicStinger(r.winner === 0 ? 'victory' : 'defeat');
     // Bot sagt am Ende meist "Good Game" oder "Well Played" (rein kosmetisch)
     this.chat.end(r.winner, this.chatNow());
+    // Statistik pro Map (alle Modi zusammen): genau einmal je Match
+    mapPrefs().record(this.mapNo, r.winner === 0, this.matchToken);
     if (this.actx) return this.finishArena();
     const save = loadSave();
     let newRecord = false;

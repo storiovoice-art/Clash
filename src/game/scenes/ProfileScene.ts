@@ -6,7 +6,10 @@ import { arenaColor, deltaText, progressBar, progressLabel } from '../arenaUi';
 import { arenaIconTexture } from '../arenaArt';
 import { M } from '../art';
 import { avatarTexture } from '../avatarArt';
-import { menuButton, menuPanel, MenuBase, mtxt, ScrollArea } from '../menuUi';
+import { menuButton, menuPanel, MenuBase, mtxt, ScrollArea, segmented } from '../menuUi';
+import { allMaps, statText } from '../../logic/maps/mapPrefs';
+import { mapPreviewTexture } from '../mapArt';
+import { mapPrefs } from '../mapStorage';
 import { H, W } from '../ui';
 import { formatCoins } from '../coinUi';
 import { progression } from '../progressStorage';
@@ -77,10 +80,34 @@ export class ProfileScene extends MenuBase {
     mtxt(this, 140, 718, `${formatCoins(prog.data.stats.coinsEarned)} Münzen verdient · ${prog.maxLevelCount()} MAX · ${prog.heroCount()} Helden`, 15, M.textDim, { origin: [0, 0.5], bold: false });
     menuButton(this, W - 160, 697, 220, 70, 'Trophäenraum', () => this.go('TrophyRoom', { returnTo: 'Profile' }), { size: 22 });
 
-    // Letzte Matches
-    mtxt(this, 48, LIST_TOP - 28, 'Letzte Matches', 22, M.violetLight, { origin: [0, 0.5] });
+    // Letzte Matches oder Statistik pro Map (umschaltbar)
     const area = new ScrollArea(this, 30, LIST_TOP, W - 60, H - LIST_TOP - 20);
-    const hist = svc.progress.history;
+    const fill = (tab: 'matches' | 'maps') => {
+      area.content.removeAll(true);
+      area.content.y = LIST_TOP;
+      if (tab === 'maps') this.fillMaps(area);
+      else this.fillMatches(area);
+      area.scrollToTop();
+    };
+    segmented<'matches' | 'maps'>(
+      this,
+      W / 2,
+      LIST_TOP - 34,
+      W - 60,
+      [
+        { value: 'matches', label: 'Letzte Matches' },
+        { value: 'maps', label: 'Maps' },
+      ],
+      'matches',
+      fill,
+      46,
+    );
+    fill('matches');
+    this.header('Profil');
+  }
+
+  private fillMatches(area: ScrollArea): void {
+    const hist = arena().progress.history;
     if (!hist.length) area.add(mtxt(this, (W - 60) / 2, 60, 'Noch keine Arena-Matches gespielt.', 19, M.textDim, { bold: false }));
     hist.forEach((h, i) => {
       const y = i * 62;
@@ -94,7 +121,25 @@ export class ProfileScene extends MenuBase {
       area.add([row, t1, t2, t3, t4]);
     });
     area.setContentHeight(hist.length * 62 + 10);
-    this.header('Profil');
+  }
+
+  /** Statistik pro Map: gespielt und gewonnen, alle Modi zusammen. */
+  private fillMaps(area: ScrollArea): void {
+    const prefs = mapPrefs();
+    allMaps().forEach((n, i) => {
+      const st = prefs.stat(n);
+      const y = i * 62;
+      const row = menuPanel(this, 0, y + 2, W - 60, 56, false, 0.7);
+      const img = this.add.image(30, y + 30, mapPreviewTexture(this, n, 96));
+      img.setScale(Math.min(30 / img.width, 48 / img.height));
+      const t1 = mtxt(this, 60, y + 20, arenaName(n), 19, M.text, { origin: [0, 0.5] });
+      const t2 = mtxt(this, 60, y + 44, statText(st), 14, M.textDim, { origin: [0, 0.5], bold: false });
+      const t3 = mtxt(this, W - 60 - 24, y + 30, st.played ? `${Math.round((st.won / st.played) * 100)} %` : '–', 20, st.played ? M.goldLight : M.textDim, { origin: [1, 0.5] });
+      area.add([row, img, t1, t2, t3]);
+    });
+    const note = mtxt(this, (W - 60) / 2, allMaps().length * 62 + 22, 'Alle Modi zusammen', 15, M.textDim, { bold: false });
+    area.add(note);
+    area.setContentHeight(allMaps().length * 62 + 46);
   }
 
   onBack(): void {

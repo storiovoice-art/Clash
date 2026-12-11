@@ -101,7 +101,7 @@ export class TournamentScene extends MenuBase {
     const opp = opponentOf(t, s);
     const me = playerIndex(t);
     menuPanel(this, 14, 190, W - 28, 560, false, 0.6);
-    drawBracket(this, 24, 196, W - 48, 548, t, { player: me, next: s.a === me ? s.b : s.a });
+    drawBracket(this, 24, 196, W - 48, 548, t, { player: me, next: s.a === me ? s.b : s.a, mapsOnTap: true });
 
     // Nächstes Match: Gegner, Stand, Maps der Serie
     menuPanel(this, 30, 770, W - 60, 300, true, 0.9);
@@ -143,7 +143,7 @@ export class TournamentScene extends MenuBase {
     mtxt(this, W / 2, 140, `Ausgeschieden im ${roundName(t.eliminatedIn ?? 0)}`, 32, M.bad, { title: true, wrap: W - 80 });
     mtxt(this, W / 2, 182, t.name, 20, M.textDim);
     menuPanel(this, 14, 214, W - 28, 600, false, 0.6);
-    drawBracket(this, 24, 220, W - 48, 588, t, { player: me });
+    drawBracket(this, 24, 220, W - 48, 588, t, { player: me, mapsOnTap: true });
     menuButton(this, W / 2, 1170, 420, 96, 'Neues Turnier', () => {
       svc.clearTournament();
       svc.newTournament();

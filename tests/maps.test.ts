@@ -98,3 +98,25 @@ describe('Map-Auswahl in normalen Modi', () => {
     expect(statText({ played: 2, won: 1 })).toBe('1 Sieg, 1 Niederlage');
   });
 });
+
+describe('Statistik pro Map', () => {
+  it('zählt genau einmal pro Match (gleiche Match-Kennung zählt nicht doppelt)', () => {
+    const { kv, p } = prefs();
+    expect(p.record(3, true, 'match-a')).toBe(true);
+    expect(p.record(3, true, 'match-a')).toBe(false);
+    expect(p.record(3, false, 'match-b')).toBe(true);
+    expect(p.record(4, false, 'match-c')).toBe(true);
+    expect(p.stat(3)).toEqual({ played: 2, won: 1 });
+    expect(p.stat(4)).toEqual({ played: 1, won: 0 });
+    expect(p.record(99, true, 'match-d')).toBe(false);
+    // nach Neustart: Werte erhalten, Kennung bleibt gezählt
+    const again = new MapPrefs(new JsonStore(kv));
+    expect(again.stat(3)).toEqual({ played: 2, won: 1 });
+    expect(again.record(3, true, 'match-a')).toBe(false);
+    // Speicher der Kennungen bleibt begrenzt
+    for (let i = 0; i < 100; i++) again.record(1, true, `m${i}`);
+    expect(again.data.counted.length).toBe(getArenaConfig().mapSelect.tokenMemory);
+    expect(again.stat(1)).toEqual({ played: 100, won: 100 });
+    expect(again.allStats()[1].played).toBe(100);
+  });
+});

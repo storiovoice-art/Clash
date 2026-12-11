@@ -49,6 +49,16 @@ Rein kosmetisch: Spiellogik, Karten, Bot-Entscheidungen, Regeln, ELO und der Spi
 
 **Neues Emote oder neue Nachricht:** Alle Werte (Abklingzeit, Blasen, Positionen, Bot-Verhalten, Persönlichkeiten) und die Liste der Emotes und Nachrichten stehen in `src/config/chat.json`. Eine Nachricht braucht nur einen Eintrag dort (Text, Kategorie, Farbe). Ein Emote braucht zusätzlich seine Figur-Daten in `src/game/emotes/` (Grundfigur + Zusatzteile + Keyframes) und einen Eintrag in `src/game/emotes/index.ts`. Das Panel ordnet neue Einträge automatisch an.
 
+## Maps, Map-Veto und Map-Statistik (ab Version 1.0)
+
+* **Maps:** Die 10 Arena-Themen sind die Maps. Sie sind rein optisch, die Regeln sind auf allen Maps gleich.
+* **Map-Auswahl:** Duell, Doppel-Mana, Zufalls-Deck, Überlebens-Wellen und Übungsmodus haben auf der Modus-Karte den Knopf „Map: Zufällig“. Ein Tipp öffnet ein Raster aller Maps mit Vorschau und eigener Bilanz. „Zufällig“ wählt vor jedem Match neu, die letzte Auswahl wird gespeichert. Arena-Kämpfe nutzen weiter die Map der aktuellen Arena.
+* **Turnier-Map-Pool:** Jedes Turnier zieht beim Erzeugen 7 der 10 Maps; sie stehen in der Turnier-Vorschau.
+* **Map-Veto:** Vor jeder Serie des Spielers entscheidet ein Münzwurf, wer beginnt (Seite A). Bo3: A sperrt, B sperrt, A wählt, B wählt, A sperrt, B sperrt, die letzte Map ist der Decider. Bo5: A sperrt, B sperrt, dann vier Wahlen abwechselnd, die letzte Map ist der Decider. Jeder Zug wird mit „Sperren“ bzw. „Wählen“ bestätigt. Zeitlimit 20 s pro Zug (Einstellungen → Arenenmodus → „Zeitlimit im Map-Veto“), danach wählt das Spiel zufällig. Bots ziehen nach 1,5 bis 3 s, nach festen Vorlieben und der sichtbaren Bilanz des Spielers (ab 3 Spielen pro Map); je höher ihre ELO, desto konsequenter. Der Zustand wird nach jedem Zug gespeichert und nach einem Neustart fortgesetzt („Veto fortsetzen“).
+* **Bracket und Trophäen:** Ein Tipp auf eine Serie im Bracket oder in den Trophäen-Details zeigt ihre Maps in Spielreihenfolge. Serien zwischen Bots bekommen vereinfacht zufällige Maps aus dem Pool.
+* **Statistik pro Map:** gespielt und gewonnen, alle Modi zusammen, im Profil (Reiter „Maps“) und in der Map-Auswahl. Eigener Speicherbereich `knochenkrone.maps.v1`; ältere Spielstände bleiben gültig und starten bei 0.
+* **Konfiguration:** `src/config/arena.json` → `mapSelect` und `mapVeto` (Pool-Größe, Zugfolgen, Zeitlimit, Bot-Verzögerung, Bot-Konsequenz). Logik ohne Darstellung in `src/logic/maps/`.
+
 ## Klang und Effekte (ab Version 0.9)
 
 * **Musik ohne Rauschen:** Die Musik-Kits werden einmal beim Laden bzw. beim Kit-Wechsel in Audiopuffer gerendert und als nahtlose Schleifen gespielt. Busse Musik und Effekte (Unterbusse Einheiten, Zauber/Türme, Oberfläche) mit 6 dB Reserve und Begrenzer. Messungen und Ursache: `docs/audio.md`.

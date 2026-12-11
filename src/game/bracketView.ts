@@ -5,7 +5,10 @@ import type { BracketSeries, Participant } from '../logic/ladder/tournament';
 import { roundName } from '../logic/ladder/tournament';
 import { M } from './art';
 import { avatarTexture } from './avatarArt';
-import { mtxt } from './menuUi';
+import { arenaName } from '../logic/ladder/elo';
+import { mapPreviewTexture } from './mapArt';
+import { menuPanel, mtxt } from './menuUi';
+import { H, W } from './ui';
 
 export interface BracketData {
   participants: Participant[];
@@ -17,6 +20,8 @@ export interface BracketOpts {
   player: number;
   /** Index des nächsten Gegners (markiert) */
   next?: number | null;
+  /** Antippen einer Serie mit Maps zeigt ihre gespielten Maps */
+  mapsOnTap?: boolean;
 }
 
 const ROW = 34;
@@ -68,6 +73,10 @@ export function drawBracket(scene: Phaser.Scene, x: number, y: number, w: number
       const bx = r * (colW + gap);
       const by = centers[r][i] - boxH / 2;
       seriesBox(scene, c, bx, by, colW, boxH, s, data.participants, opts);
+      if (s && opts.mapsOnTap && s.maps.length) {
+        const z = scene.add.zone(x + bx + colW / 2, y + by + boxH / 2, colW, boxH).setInteractive();
+        z.on('pointerup', () => seriesMapsDialog(scene, data, s));
+      }
     }
   }
   return c;
@@ -142,4 +151,44 @@ function seriesBox(
       g.strokeCircle(px, my, 4.5);
     }
   });
+}
+
+/** Gespielte Maps einer Serie in Reihenfolge (mit Sieger und, nach einem Veto, wer die Map gewählt hat). */
+export function seriesMapsDialog(scene: Phaser.Scene, data: BracketData, s: BracketSeries): void {
+  const c = scene.add.container(0, 0).setDepth(9000);
+  const close = () => c.destroy();
+  c.add(scene.add.rectangle(W / 2, H / 2, W, H, 0x02030a, 0.72).setInteractive().on('pointerup', close));
+  const pa = data.participants[s.a];
+  const pb = data.participants[s.b];
+  const picks = s.veto ? s.veto.moves.filter((m) => m.action === 'pick') : [];
+  const name = (side: number) => (side === 0 ? pa : pb).name;
+  const ph = 150 + s.maps.length * 64;
+  const top = H / 2 - ph / 2 - 40;
+  c.add(menuPanel(scene, 50, top, W - 100, ph, true, 0.97));
+  const head = mtxt(scene, W / 2, top + 44, `${pa.name} – ${pb.name}`, 24, M.goldLight);
+  if (head.width > W - 140) head.setScale((W - 140) / head.width);
+  c.add(head);
+  c.add(mtxt(scene, W / 2, top + 76, `Bo${s.bestOf} · ${seriesScore(s).join(':')}`, 18, M.violetLight));
+  s.maps.forEach((map, i) => {
+    const y = top + 126 + i * 64;
+    const played = i < s.winners.length;
+    const img = scene.add.image(100, y, mapPreviewTexture(scene, map, 96));
+    img.setScale(Math.min(36 / img.width, 54 / img.height)).setAlpha(played ? 1 : 0.4);
+    c.add(img);
+    if (played) {
+      const w = s.winners[i];
+      const g = scene.add.graphics();
+      g.fillStyle(TEAM_MARK[w], 1).fillCircle(W - 90, y, 8);
+      c.add(g);
+    }
+    c.add(mtxt(scene, 136, y - 11, `Map ${i + 1}: ${arenaName(map)}`, 20, played ? M.text : M.textDim, { origin: [0, 0.5] }));
+    let sub = played ? `Sieg: ${name(s.winners[i])}` : seriesWinner(s) === null ? 'noch offen' : 'nicht gespielt';
+    if (s.veto) sub += i < picks.length ? ` · gewählt von ${name(picks[i].team)}` : ' · Decider-Map';
+    const st = mtxt(scene, 136, y + 14, sub, 15, M.textDim, { origin: [0, 0.5], bold: false });
+    if (st.width > W - 260) st.setScale((W - 260) / st.width);
+    c.add(st);
+  });
+  c.add(mtxt(scene, W / 2, top + ph - 26, 'Tippen zum Schließen', 15, M.textDim, { bold: false }));
+  c.setAlpha(0);
+  scene.tweens.add({ targets: c, alpha: 1, duration: 180 });
 }

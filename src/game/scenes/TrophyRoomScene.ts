@@ -97,8 +97,8 @@ export class TrophyDetailScene extends MenuBase {
     mtxt(this, W / 2, 392, 'Playoffs', 22, M.violetLight);
     menuPanel(this, 14, 414, W - 28, 640, false, 0.6);
     const me = t.bracket.participants.findIndex((p) => p.isPlayer);
-    drawBracket(this, 24, 420, W - 48, 628, t.bracket, { player: me });
-    mtxt(this, W / 2, 1090, 'Dein Weg ist golden markiert. Punkte = Ergebnisse der einzelnen Maps.', 15, M.textDim, { bold: false, wrap: W - 80 });
+    drawBracket(this, 24, 420, W - 48, 628, t.bracket, { player: me, mapsOnTap: true });
+    mtxt(this, W / 2, 1090, 'Dein Weg ist golden markiert. Punkte = Ergebnisse der einzelnen Maps. Tippe auf eine Serie für ihre Maps.', 15, M.textDim, { bold: false, wrap: W - 80 });
   }
 
   onBack(): void {
